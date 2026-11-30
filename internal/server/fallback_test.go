@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -16,12 +17,20 @@ import (
 // The GUI must come up even when the configured port is taken: without a
 // running app there is no settings page to fix the port from.
 func TestStartFallsBackToNearbyPort(t *testing.T) {
-	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	for _, host := range []string{"127.0.0.1", "0.0.0.0"} {
+		t.Run(host, func(t *testing.T) { testStartFallsBackToNearbyPort(t, host) })
+	}
+}
+
+func testStartFallsBackToNearbyPort(t *testing.T, host string) {
+	t.Helper()
+	busy, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = busy.Close() }()
-	addr := busy.Addr().String()
+	busyPort := strconv.Itoa(busy.Addr().(*net.TCPAddr).Port)
+	addr := net.JoinHostPort(host, busyPort)
 
 	dir := t.TempDir()
 	st, err := store.Open(filepath.Join(dir, "today.db"))
@@ -43,20 +52,20 @@ func TestStartFallsBackToNearbyPort(t *testing.T) {
 		defer scancel()
 		_ = srv.Shutdown(sctx)
 	}()
-	got := srv.Addr()
-	if got == addr {
-		t.Fatalf("still on the busy address %s", got)
+	if srv.Port() == busyPort {
+		t.Fatalf("still on the busy port %s", busyPort)
 	}
 	if srv.BindNote() == "" {
 		t.Fatal("BindNote empty after fallback")
 	}
-	resp, err := http.Get("http://" + got + "/healthz")
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get("http://" + net.JoinHostPort("127.0.0.1", srv.Port()) + "/healthz")
 	if err != nil {
 		t.Fatalf("fallback listener unreachable: %v", err)
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("healthz: %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Today-Instance") != srv.InstanceID() {
+		t.Fatalf("healthz did not reach the fallback server: %d", resp.StatusCode)
 	}
 }
 
@@ -81,27 +90,20 @@ func TestStartRefusesToFallBackWhenNotAllowed(t *testing.T) {
 	}
 }
 
-func TestNextFreeAddr(t *testing.T) {
+func TestNextFreeListener(t *testing.T) {
 	busy, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = busy.Close() }()
 	addr := busy.Addr().String()
-	got, err := nextFreeAddr(addr)
+	ln, err := nextFreeListener(addr)
 	if err != nil {
-		t.Fatalf("nextFreeAddr: %v", err)
+		t.Fatalf("nextFreeListener: %v", err)
 	}
+	got := ln.Addr().String()
+	_ = ln.Close()
 	if got == addr {
 		t.Fatalf("returned the busy address %s", got)
-	}
-	ln, err := net.Listen("tcp", got)
-	if err != nil {
-		t.Fatalf("suggested %s is not free: %v", got, err)
-	}
-	_ = ln.Close()
-	// Port 0 means "any port": there is nothing to step away from.
-	if got, err := nextFreeAddr("127.0.0.1:0"); err != nil || got == "" {
-		t.Fatalf("nextFreeAddr(:0) = %q, %v", got, err)
 	}
 }

@@ -1,6 +1,17 @@
 package host
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
+
+func TestTailscaleCommandForcesCLIMode(t *testing.T) {
+	t.Setenv("TAILSCALE_BE_CLI", "0")
+	cmd := tailscaleCommand(t.Context(), "tailscale", "status", "--json")
+	if env := cmd.Environ(); !slices.Contains(env, "TAILSCALE_BE_CLI=1") || slices.Contains(env, "TAILSCALE_BE_CLI=0") {
+		t.Fatal("Tailscale command did not override TAILSCALE_BE_CLI")
+	}
+}
 
 func TestDiagnoseFunnel(t *testing.T) {
 	const run = `{"BackendState":"Running","Self":{"DNSName":"box.tail.ts.net","CapMap":{"https":null,"funnel":null}}}`
@@ -17,17 +28,8 @@ func TestDiagnoseFunnel(t *testing.T) {
 			url:  downloadURL,
 		},
 		{
-			name: "app store sandbox cannot funnel",
-			in: FunnelInput{
-				BinaryFound: true,
-				BinaryPath:  "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
-			},
-			want: FunnelMissing,
-			url:  openSourceURL,
-		},
-		{
 			name: "status unreadable",
-			in:   FunnelInput{BinaryFound: true, BinaryPath: "/opt/homebrew/bin/tailscale"},
+			in:   FunnelInput{BinaryFound: true},
 			want: FunnelLoggedOut,
 			url:  loginFallback,
 		},
@@ -35,7 +37,6 @@ func TestDiagnoseFunnel(t *testing.T) {
 			name: "needs login with auth url",
 			in: FunnelInput{
 				BinaryFound: true,
-				BinaryPath:  "/opt/homebrew/bin/tailscale",
 				StatusJSON:  []byte(`{"BackendState":"NeedsLogin","AuthURL":"https://login.tailscale.com/a/abc"}`),
 			},
 			want: FunnelLoggedOut,
@@ -45,7 +46,6 @@ func TestDiagnoseFunnel(t *testing.T) {
 			name: "stopped means log in again",
 			in: FunnelInput{
 				BinaryFound: true,
-				BinaryPath:  "/opt/homebrew/bin/tailscale",
 				StatusJSON:  []byte(`{"BackendState":"Stopped"}`),
 			},
 			want: FunnelLoggedOut,
@@ -55,16 +55,14 @@ func TestDiagnoseFunnel(t *testing.T) {
 			name: "starting",
 			in: FunnelInput{
 				BinaryFound: true,
-				BinaryPath:  "/opt/homebrew/bin/tailscale",
 				StatusJSON:  []byte(`{"BackendState":"Starting"}`),
 			},
 			want: FunnelConnecting,
 		},
 		{
-			name: "no https capability",
+			name: "logged-in client without https capability",
 			in: FunnelInput{
 				BinaryFound: true,
-				BinaryPath:  "/opt/homebrew/bin/tailscale",
 				StatusJSON:  []byte(`{"BackendState":"Running","Self":{"CapMap":{"funnel":null}}}`),
 			},
 			want: FunnelNeedsSetup,
@@ -74,7 +72,6 @@ func TestDiagnoseFunnel(t *testing.T) {
 			name: "no funnel attribute",
 			in: FunnelInput{
 				BinaryFound: true,
-				BinaryPath:  "/opt/homebrew/bin/tailscale",
 				StatusJSON:  []byte(`{"BackendState":"Running","Self":{"CapMap":{"https":null}}}`),
 			},
 			want: FunnelNeedsSetup,
@@ -84,25 +81,33 @@ func TestDiagnoseFunnel(t *testing.T) {
 			name: "capabilities but not on yet",
 			in: FunnelInput{
 				BinaryFound: true,
-				BinaryPath:  "/opt/homebrew/bin/tailscale",
 				StatusJSON:  []byte(run),
 			},
 			want: FunnelConnecting,
 		},
 		{
-			name: "local backend port 8787 is valid",
+			name: "private Serve is not Funnel",
 			in: FunnelInput{
-				BinaryFound: true,
-				BinaryPath:  "/opt/homebrew/bin/tailscale",
-				StatusJSON:  []byte(run),
+				BinaryFound:  true,
+				StatusJSON:   []byte(run),
+				FunnelOutput: "https://box.tail.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:8787\n",
 			},
 			want: FunnelConnecting,
+		},
+		{
+			name: "public Funnel alongside private Serve",
+			in: FunnelInput{
+				BinaryFound:  true,
+				StatusJSON:   []byte(run),
+				FunnelOutput: "https://box.tail.ts.net:8443 (tailnet only)\nhttps://box.tail.ts.net (Funnel on)\n",
+			},
+			want: FunnelOn,
+			url:  "https://box.tail.ts.net",
 		},
 		{
 			name: "on",
 			in: FunnelInput{
 				BinaryFound:  true,
-				BinaryPath:   "/opt/homebrew/bin/tailscale",
 				StatusJSON:   []byte(run),
 				FunnelOutput: "# Funnel on:\n#     - https://box.tail.ts.net\n",
 			},
@@ -113,7 +118,6 @@ func TestDiagnoseFunnel(t *testing.T) {
 			name: "funnel error asks for login",
 			in: FunnelInput{
 				BinaryFound:  true,
-				BinaryPath:   "/opt/homebrew/bin/tailscale",
 				StatusJSON:   []byte(run),
 				FunnelOutput: "visit https://login.tailscale.com/a/xyz to authenticate",
 				FunnelErr:    true,
@@ -125,7 +129,6 @@ func TestDiagnoseFunnel(t *testing.T) {
 			name: "funnel error needs https",
 			in: FunnelInput{
 				BinaryFound:  true,
-				BinaryPath:   "/opt/homebrew/bin/tailscale",
 				StatusJSON:   []byte(run),
 				FunnelOutput: "Funnel not available; HTTPS must be enabled.",
 				FunnelErr:    true,
@@ -137,7 +140,6 @@ func TestDiagnoseFunnel(t *testing.T) {
 			name: "funnel error needs attribute",
 			in: FunnelInput{
 				BinaryFound:  true,
-				BinaryPath:   "/opt/homebrew/bin/tailscale",
 				StatusJSON:   []byte(run),
 				FunnelOutput: `Funnel not available; "funnel" node attribute not set.`,
 				FunnelErr:    true,
@@ -149,7 +151,6 @@ func TestDiagnoseFunnel(t *testing.T) {
 			name: "permission denied",
 			in: FunnelInput{
 				BinaryFound:  true,
-				BinaryPath:   "/opt/homebrew/bin/tailscale",
 				StatusJSON:   []byte(run),
 				FunnelOutput: "permission denied while connecting to tailscaled",
 				FunnelErr:    true,
@@ -161,7 +162,6 @@ func TestDiagnoseFunnel(t *testing.T) {
 			name: "port not allowed",
 			in: FunnelInput{
 				BinaryFound:  true,
-				BinaryPath:   "/opt/homebrew/bin/tailscale",
 				StatusJSON:   []byte(run),
 				FunnelOutput: "port 8787 is not allowed for funnel",
 				FunnelErr:    true,
@@ -191,7 +191,6 @@ func TestFunnelStateNeverEmptyOnError(t *testing.T) {
 	// state the menu can render, never the zero value.
 	got := DiagnoseFunnel(FunnelInput{
 		BinaryFound:  true,
-		BinaryPath:   "/opt/homebrew/bin/tailscale",
 		StatusJSON:   []byte("{"),
 		FunnelOutput: "boom",
 		FunnelErr:    true,

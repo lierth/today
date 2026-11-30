@@ -13,19 +13,7 @@
   const s = $derived(data.settings);
   const proxyOn = $derived(s['proxy_mode'] === 'on');
 
-  // Both buttons below open something outside the app (Tailscale's setup page,
-  // System Settings). They can fail, and a silent dead button is worse than a
-  // sentence, so the failure goes to the same alert the other cards use.
   let error = $state('');
-
-  async function open(url: string) {
-    error = '';
-    try {
-      await Panel.openURL(url);
-    } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
-    }
-  }
 
   async function openHelp() {
     error = '';
@@ -52,10 +40,14 @@
         onchange={(v) => save('funnel', String(v))}
       />
     </Row>
-    {#if data.funnel_action}
-      <Row label="需要继续设置" hint={data.funnel} stacked>
-        <button type="button" class="linkbtn" onclick={() => open(data.funnel_action)}>
-          打开设置页
+    {#if !data.dev && s['funnel'] === 'true'}
+      <Row label={data.funnel === 'on' ? '外网地址' : '需要继续设置'} stacked>
+        <button
+          type="button"
+          class="linkbtn"
+          onclick={() => save('funnel_request', String(Date.now()))}
+        >
+          {data.funnel === 'on' ? '在浏览器打开' : '继续设置'}
         </button>
       </Row>
     {/if}

@@ -41,6 +41,14 @@ beforeEach(() => {
 });
 
 describe('settings save', () => {
+  it('rechecks Tailscale when continuing Funnel setup', async () => {
+    data.settings.funnel = 'true';
+    history.replaceState(null, '', '/settings?tab=network');
+    render(Settings);
+    await userEvent.click(await screen.findByRole('button', { name: '继续设置' }));
+    expect(setSetting).toHaveBeenCalledWith('funnel_request', expect.stringMatching(/^\d+$/));
+  });
+
   it('reveals the window after its initial settings render', async () => {
     let resolve!: (value: SettingsView) => void;
     settingsData.mockReturnValueOnce(

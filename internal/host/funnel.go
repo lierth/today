@@ -23,7 +23,6 @@ const (
 // the function is pure and testable without a Mac or a tailnet.
 type FunnelInput struct {
 	BinaryFound  bool
-	BinaryPath   string
 	StatusJSON   []byte
 	FunnelOutput string // "funnel status" or the failing "funnel --bg" output
 	FunnelErr    bool
@@ -48,13 +47,15 @@ type tailscaleStatus struct {
 
 var (
 	funnelStatusURL = regexp.MustCompile(`https://[A-Za-z0-9.-]+\.ts\.net(?::[0-9]+)?`)
-	loginURL        = regexp.MustCompile(`https://login\.tailscale\.com/[A-Za-z0-9/_.?=&%-]+`)
+	// The status command also lists private Serve URLs. Only match public entries.
+	publicFunnelStatus = regexp.MustCompile(`(?m)^https://\S+ \(Funnel on\)\r?$|^# Funnel on:\r?\n#[\t ]*-[\t ]+https://\S+`)
+	loginURL           = regexp.MustCompile(`https://login\.tailscale\.com/[A-Za-z0-9/_.?=&%-]+`)
 )
 
 const (
 	downloadURL     = "https://tailscale.com/download/mac"
-	httpsSetupURL   = "https://tailscale.com/s/https"
-	funnelAttrURL   = "https://tailscale.com/s/no-funnel"
+	httpsSetupURL   = "https://login.tailscale.com/admin/dns"
+	funnelAttrURL   = "https://console.tailscale.com/admin/acls"
 	openSourceURL   = "https://tailscale.com/kb/1065/macos-variants"
 	loginFallback   = "https://login.tailscale.com/"
 	portForbiddenDC = "https://tailscale.com/kb/1223/funnel"
@@ -69,16 +70,6 @@ func DiagnoseFunnel(in FunnelInput) FunnelVerdict {
 			Detail:    "未找到 Tailscale CLI",
 		}
 	}
-	// The sandboxed App Store/Standalone CLIs cannot run Funnel on macOS;
-	// only the open-source tailscaled variant can.
-	if strings.Contains(in.BinaryPath, "/Applications/Tailscale.app/") {
-		return FunnelVerdict{
-			State:     FunnelMissing,
-			ActionURL: openSourceURL,
-			Detail:    "macOS 上 Funnel 需要开源版 tailscaled（Homebrew），图形版不支持",
-		}
-	}
-
 	var st tailscaleStatus
 	statusErr := len(in.StatusJSON) == 0 || json.Unmarshal(in.StatusJSON, &st) != nil
 	if statusErr {
@@ -114,11 +105,13 @@ func DiagnoseFunnel(in FunnelInput) FunnelVerdict {
 		return FunnelVerdict{State: FunnelNeedsSetup, ActionURL: httpsSetupURL, Detail: "tailnet 未开启 HTTPS 证书"}
 	}
 	if !caps["funnel"] {
-		return FunnelVerdict{State: FunnelNeedsSetup, ActionURL: funnelAttrURL, Detail: "tailnet 未授予 funnel 节点属性"}
+		return FunnelVerdict{State: FunnelNeedsSetup, ActionURL: funnelAttrURL, Detail: "在 Tailscale 的 Access controls 中为此设备开启 Funnel"}
 	}
 
-	if m := funnelStatusURL.FindString(in.FunnelOutput); m != "" {
-		return FunnelVerdict{State: FunnelOn, ActionURL: m, Detail: "已开启"}
+	if !in.FunnelErr {
+		if url := funnelStatusURL.FindString(publicFunnelStatus.FindString(in.FunnelOutput)); url != "" {
+			return FunnelVerdict{State: FunnelOn, ActionURL: url, Detail: "已开启"}
+		}
 	}
 	if in.FunnelErr {
 		if m := loginURL.FindString(in.FunnelOutput); m != "" {
@@ -135,7 +128,7 @@ func DiagnoseFunnel(in FunnelInput) FunnelVerdict {
 			// default 443, so this means the tailnet restricts public ports.
 			return FunnelVerdict{State: FunnelNeedsSetup, ActionURL: portForbiddenDC, Detail: "tailnet 限制了 Funnel 公网端口"}
 		case strings.Contains(lower, "permission denied") || strings.Contains(lower, "must be run as root"):
-			return FunnelVerdict{State: FunnelNeedsSetup, ActionURL: openSourceURL, Detail: "权限不足：开源版 tailscaled/CLI 需要管理员权限"}
+			return FunnelVerdict{State: FunnelNeedsSetup, ActionURL: openSourceURL, Detail: "当前用户没有权限操作 Tailscale 后台"}
 		}
 	}
 	return FunnelVerdict{State: FunnelConnecting, Detail: "正在等待 Funnel 生效"}

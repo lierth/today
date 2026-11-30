@@ -967,6 +967,8 @@ func (h *Host) createPanel() {
 		CornerRadius: 12,
 		URL:          "/panel",
 	})
+	// Use a floating panel so macOS input method candidates can sit above it.
+	panel.SetAlwaysOnTop(true)
 	h.panel = panel
 	panel.OnReadyToShow(func() {
 		h.panelReady = true
@@ -1248,6 +1250,7 @@ func (h *Host) buildMenu() *mygo.Menu {
 		deviceItems = append(deviceItems, &mygo.MenuItem{Label: "还没有设备", Disabled: true})
 	}
 
+	const funnelCommandTemplate = "tailscale funnel --bg --https=公网端口 本机端口"
 	funnelLabel := "外网访问"
 	funnelSub := "关闭"
 	switch {
@@ -1306,6 +1309,8 @@ func (h *Host) buildMenu() *mygo.Menu {
 					{Label: "在浏览器打开", Disabled: funnelHost == "",
 						Click: func(*mygo.MenuItem, *mygo.Window) { _ = mygo.Shell.OpenExternal(funnelHost) }},
 				}},
+			{ID: "copy-funnel-command", Label: "复制 Funnel 命令模板", ToolTip: funnelCommandTemplate,
+				Click: func(*mygo.MenuItem, *mygo.Window) { mygo.Clipboard.WriteText(funnelCommandTemplate) }},
 		}},
 		&mygo.MenuItem{Label: "允许本地网络…", ToolTip: "显示屏需要本地网络权限才能连接",
 			Disabled: !localNetWarn, Hidden: localNetHide,
@@ -1483,18 +1488,18 @@ func drawTrayGlyph(alert bool) []byte {
 // collectFunnel gathers the two command outputs the state machine needs.
 func (h *Host) collectFunnel() FunnelInput {
 	bin, err := tailscaleBinary()
-	in := FunnelInput{BinaryFound: err == nil, BinaryPath: bin}
+	in := FunnelInput{BinaryFound: err == nil}
 	if err != nil {
 		return in
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, bin, "status", "--json").Output(); err == nil {
+	if out, err := tailscaleCommand(ctx, bin, "status", "--json").Output(); err == nil {
 		in.StatusJSON = out
 	}
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel2()
-	out, err := exec.CommandContext(ctx2, bin, "funnel", "status").CombinedOutput()
+	out, err := tailscaleCommand(ctx2, bin, "funnel", "status").CombinedOutput()
 	in.FunnelOutput = string(out)
 	in.FunnelErr = err != nil
 	return in
@@ -1533,7 +1538,7 @@ func (h *Host) startFunnel() {
 		h.setFunnelVerdict(FunnelVerdict{State: FunnelMissing, ActionURL: funnelDownloadURL(), Detail: "未找到 Tailscale CLI"})
 		return
 	}
-	out, err := exec.CommandContext(ctx, bin, "funnel", "--bg", h.port()).CombinedOutput()
+	out, err := tailscaleCommand(ctx, bin, "funnel", "--bg", h.port()).CombinedOutput()
 	if err != nil {
 		h.log.Printf("host: funnel on: %v: %s", err, strings.TrimSpace(string(out)))
 		in.FunnelOutput = string(out)
@@ -1588,7 +1593,7 @@ func (h *Host) beginLogin(fallback string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	out, _ := exec.CommandContext(ctx, bin, "up").CombinedOutput()
+	out, _ := tailscaleCommand(ctx, bin, "up").CombinedOutput()
 	if m := loginURL.FindString(string(out)); m != "" {
 		_ = mygo.Shell.OpenExternal(m)
 		return
@@ -1637,10 +1642,7 @@ func (h *Host) probeFunnel() {
 	h.setFunnelVerdict(verdict)
 	url := ""
 	if verdict.State == FunnelOn {
-		url = funnelStatusURL.FindString(in.FunnelOutput)
-		if url == "" {
-			url = verdict.ActionURL
-		}
+		url = verdict.ActionURL
 	}
 	h.mu.Lock()
 	prevOK := h.funnelOK
@@ -1658,20 +1660,13 @@ func (h *Host) probeFunnel() {
 	if h.tray != nil {
 		h.tray.SetIcon(h.iconForState(), true)
 	}
-	changed := prevOK != ok
-	if url != "" && url != h.setting("funnel_host") {
-		changed = true
+	addressChanged := url != h.setting("funnel_host")
+	if addressChanged {
+		if _, err := h.srv.UpdateSettings(context.Background(), map[string]string{"funnel_host": url}); err != nil {
+			h.log.Printf("host: funnel host: %v", err)
+		}
 	}
-	if changed {
-		diff := map[string]string{}
-		if url != "" {
-			diff["funnel_host"] = url
-		}
-		if len(diff) > 0 {
-			if _, err := h.srv.UpdateSettings(context.Background(), diff); err != nil {
-				h.log.Printf("host: funnel host: %v", err)
-			}
-		}
+	if prevOK != ok || addressChanged {
 		h.kick()
 	}
 }
@@ -1722,7 +1717,7 @@ func (h *Host) runTailscale(ctx context.Context, args ...string) (string, error)
 		h.mu.Unlock()
 		return "", err
 	}
-	out, err := exec.CommandContext(ctx, bin, args...).CombinedOutput()
+	out, err := tailscaleCommand(ctx, bin, args...).CombinedOutput()
 	if err != nil && len(out) == 0 {
 		return "", err
 	}
@@ -1732,6 +1727,13 @@ func (h *Host) runTailscale(ctx context.Context, args ...string) (string, error)
 	}
 	h.mu.Unlock()
 	return string(out), err
+}
+
+func tailscaleCommand(ctx context.Context, bin string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, bin, args...)
+	// The macOS app otherwise guesses CLI mode from the caller's shell environment.
+	cmd.Env = append(cmd.Environ(), "TAILSCALE_BE_CLI=1")
+	return cmd
 }
 
 func tailscaleBinary() (string, error) {

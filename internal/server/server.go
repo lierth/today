@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"today/internal/boardlink"
@@ -246,22 +247,8 @@ func (s *Server) Start(ctx context.Context) error {
 	// Backups run on the same five-minute ticker as materialisation; installing
 	// the hook here means both entry points (the app and todayd) get it.
 	s.installBackupHook()
-	if err := s.listen(); err != nil {
-		if !s.cfg.FallbackPort {
-			return err
-		}
-		fallback, ferr := nextFreeAddr(s.Addr())
-		if ferr != nil || fallback == "" {
-			return err
-		}
-		s.listenMu.Lock()
-		s.addr = fallback
-		s.bindNote = err.Error()
-		s.listenMu.Unlock()
-		s.log.Printf("server: %v; trying %s instead (fix the port in %s or with --addr)", err, s.Addr(), config.FileName)
-		if err := s.listen(); err != nil {
-			return err
-		}
+	if err := s.listen(s.Addr(), s.cfg.FallbackPort); err != nil {
+		return err
 	}
 	tickCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
@@ -279,33 +266,49 @@ func (s *Server) Start(ctx context.Context) error {
 	return nil
 }
 
-// nextFreeAddr walks the ports just above the busy one on the same interface.
+// nextFreeListener walks the ports just above the busy one on the same interface.
 // A deterministic neighbour beats a random port: the firmware stores the
 // server URL, and a random port would change on every launch.
-func nextFreeAddr(addr string) (string, error) {
+func nextFreeListener(addr string) (net.Listener, error) {
 	host, port, err := net.SplitHostPort(NormalizeAddr(addr))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	n, err := strconv.Atoi(port)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if n <= 0 {
 		// Port 0 already means "any free port"; the kernel picked one, so
 		// rebinding to 0 is the fix and the caller supplies its own label.
-		return net.JoinHostPort(host, "0"), nil
+		return listenTCP(net.JoinHostPort(host, "0"))
 	}
 	for i := 1; i <= 20 && n+i <= 65535; i++ {
 		cand := net.JoinHostPort(host, strconv.Itoa(n+i))
-		ln, err := net.Listen("tcp", cand)
-		if err != nil {
-			continue
+		ln, err := listenTCP(cand)
+		if err == nil {
+			return ln, nil
 		}
-		_ = ln.Close()
-		return cand, nil
 	}
-	return "", errors.New("no free port nearby")
+	return nil, errors.New("no free port nearby")
+}
+
+func listenTCP(addr string) (net.Listener, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err == nil && wildcardHost(host) == "*" && port != "" && port != "0" {
+		// macOS can bind a wildcard socket even when a more specific listener
+		// already receives loopback traffic, including Tailscale's proxy requests.
+		for _, loopback := range []string{"127.0.0.1", "::1"} {
+			probe, err := net.Listen("tcp", net.JoinHostPort(loopback, port))
+			if errors.Is(err, syscall.EADDRINUSE) {
+				return nil, err
+			}
+			if err == nil {
+				_ = probe.Close()
+			}
+		}
+	}
+	return net.Listen("tcp", addr)
 }
 
 // BindNote is empty unless the configured port was busy at boot.
@@ -315,19 +318,29 @@ func (s *Server) BindNote() string {
 	return s.bindNote
 }
 
-func (s *Server) listen() error {
-	s.listenMu.Lock()
-	addr := s.addr
-	s.listenMu.Unlock()
-	ln, err := net.Listen("tcp", addr)
+func (s *Server) listen(addr string, fallback bool) error {
+	ln, err := listenTCP(addr)
+	var bindNote string
 	if err != nil {
-		return err
+		if !fallback {
+			return err
+		}
+		var fallbackErr error
+		ln, fallbackErr = nextFreeListener(addr)
+		if fallbackErr != nil {
+			return err
+		}
+		bindNote = err.Error()
+		addr = ln.Addr().String()
+		s.log.Printf("server: %v; using %s instead (fix the port in %s or with --addr)", err, addr, config.FileName)
 	}
 	s.listenMu.Lock()
 	if s.ln != nil {
 		_ = s.ln.Close()
 	}
+	s.addr = addr
 	s.ln = ln
+	s.bindNote = bindNote
 	s.listenMu.Unlock()
 	go s.serve(ln)
 	return nil
@@ -366,22 +379,7 @@ func (s *Server) Rebind(addr string) error {
 	if sameListen(addr, s.Addr()) {
 		return nil
 	}
-	// Probe first: binding is how we learn the port is free, and finding out
-	// after closing the old listener would leave the app unreachable.
-	probe, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
-	}
-	_ = probe.Close()
-
-	s.listenMu.Lock()
-	old := s.addr
-	s.addr = addr
-	s.listenMu.Unlock()
-	if err := s.listen(); err != nil {
-		s.listenMu.Lock()
-		s.addr = old
-		s.listenMu.Unlock()
+	if err := s.listen(addr, false); err != nil {
 		return err
 	}
 	s.listenMu.Lock()
