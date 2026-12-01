@@ -111,14 +111,27 @@ if [ "${SKIP_APP:-0}" != "1" ]; then
     STAGE="$(mktemp -d)"
     cp -R "$APP" "$STAGE/"
     ln -s /Applications "$STAGE/Applications"
-    hdiutil create -quiet -volname "Today ${VER}" -srcfolder "$STAGE" \
-      -ov -format UDZO "$OUT/Today-${VER}.dmg"
+    DMG="$OUT/Today-${VER}.dmg"
+    # Hosted macOS runners can race Spotlight while it scans the staged app,
+    # which makes hdiutil fail with the transient "Resource busy" error.
+    for attempt in 1 2 3; do
+      if hdiutil create -quiet -nospotlight -volname "Today ${VER}" \
+        -srcfolder "$STAGE" -ov -format UDZO "$DMG"; then
+        break
+      fi
+      if [ "$attempt" -eq 3 ]; then
+        echo "hdiutil failed after ${attempt} attempts" >&2
+        exit 1
+      fi
+      echo "hdiutil failed on attempt ${attempt}; retrying" >&2
+      sleep 2
+    done
     rm -rf "$STAGE"
     if [ -n "${NOTARY_PROFILE:-}" ]; then
-      codesign --sign "$CODESIGN_IDENTITY" --timestamp "$OUT/Today-${VER}.dmg"
-      xcrun notarytool submit "$OUT/Today-${VER}.dmg" --keychain-profile "$NOTARY_PROFILE" --wait
-      xcrun stapler staple "$OUT/Today-${VER}.dmg"
-      xcrun stapler validate "$OUT/Today-${VER}.dmg"
+      codesign --sign "$CODESIGN_IDENTITY" --timestamp "$DMG"
+      xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+      xcrun stapler staple "$DMG"
+      xcrun stapler validate "$DMG"
     fi
   else
     echo "hdiutil missing; dmg skipped"

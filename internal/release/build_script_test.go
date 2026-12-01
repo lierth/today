@@ -49,3 +49,16 @@ func TestBuildScriptValidatesVersionBeforeWritingArtifacts(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildScriptRetriesTransientDMGCreation(t *testing.T) {
+	source, err := os.ReadFile("../../scripts/release.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(source)
+	for _, want := range []string{"-nospotlight", "for attempt in 1 2 3", "hdiutil failed after ${attempt} attempts"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("release script missing %q", want)
+		}
+	}
+}
