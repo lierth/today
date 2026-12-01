@@ -788,6 +788,10 @@ void TestWifiRetry() {
   Expect(!c.ShouldBegin(59000), "one silent minute: too early");
   Expect(!c.ShouldBegin(119000), "119 s quiet: still too early");
   Expect(c.ShouldBegin(120000), "two silent minutes: the driver gave up, begin again");
+  c.Began(120000);
+  Expect(!c.ShouldBegin(140000), "watchdog retry gets a fresh quiet window");
+  Expect(!c.ShouldBegin(239999), "do not interrupt the watchdog's new handshake");
+  Expect(c.ShouldBegin(240000), "a second fully quiet window permits another retry");
 
   // Connected is never reset.
   Station d;
@@ -795,6 +799,9 @@ void TestWifiRetry() {
   d.Began(0);
   d.Note(wifista::kConnected, 30000);
   Expect(!d.ShouldBegin(300000), "connected: never begin");
+  Station alreadyConnected;
+  alreadyConnected.Note(wifista::kConnected, 30000);
+  Expect(!alreadyConnected.ShouldBegin(30000), "an existing link survives the first watchdog call");
 
   // A status that keeps changing (the driver's own retries) never qualifies.
   Station e;
@@ -819,6 +826,8 @@ void TestWifiRetry() {
   }
   g.Touch(900000);
   Expect(!g.ShouldBegin(960000), "event 60 s ago: still the driver's business");
+  g.Touch(960001);
+  Expect(!g.ShouldBegin(960000), "a concurrent event after the tick is not a timeout");
 
   // millis() wrap: last begin just before, now just after.
   Station f;
@@ -827,6 +836,8 @@ void TestWifiRetry() {
   f.Note(wifista::kDisconnected, 0x00001000u);  // 8 s later
   Expect(!f.ShouldBegin(0x00008000u), "wrap: 36 s quiet is too early");
   Expect(f.ShouldBegin(0x00040000u), "wrap: 132 s quiet may begin");
+  f.Began(0xFFFFFF00u);
+  Expect(!f.ShouldBegin(0x00008000u), "retry quiet window also survives millis wrap");
 
   char buf[wifista::kBannerCap];
   wifista::ReasonText(15, buf, sizeof(buf));

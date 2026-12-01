@@ -951,6 +951,7 @@ void PaintPortalScreen() {
 void setup() {
   Serial.begin(115200);
   delay(50);
+  Serial.printf("Today firmware %s\n", board::kFirmwareVersion);
   // The ROM line already names the reset; this is the SDK's own view, and it
   // is the only way to tell a brownout from a USB re-enumeration in the field.
   Serial.printf("reset: reason=%d (%s)\n", static_cast<int>(esp_reset_reason()),

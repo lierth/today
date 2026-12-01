@@ -18,7 +18,7 @@ namespace {
 
 // The driver's last drop, kept for the panel and the setup page. RAM only: a
 // reboot has no story to tell, and every reader is in the same power cycle.
-uint8_t g_reason = 0;
+std::atomic<uint8_t> g_reason{0};
 bool g_listening = false;
 std::atomic<bool> g_stationPaused{false};
 wifista::Station g_station;
@@ -46,11 +46,17 @@ class FrameSink final : public Stream {
 };
 
 void OnStationEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+    Serial.printf("wifi: connected, rssi %d, power_save %s\n", WiFi.RSSI(),
+                  WiFi.getSleep() == WIFI_PS_NONE ? "off" : "on");
+    return;
+  }
   if (event != ARDUINO_EVENT_WIFI_STA_DISCONNECTED) return;
   if (g_stationPaused.load()) return;
-  g_reason = info.wifi_sta_disconnected.reason;
+  const uint8_t reason = info.wifi_sta_disconnected.reason;
+  g_reason = reason;
   g_station.Touch(millis());
-  Serial.printf("wifi: disconnected, reason %u\n", static_cast<unsigned>(g_reason));
+  Serial.printf("wifi: disconnected, reason %u\n", static_cast<unsigned>(reason));
 }
 
 // Listen once. Registration is idempotent in the core, but a static guard keeps
@@ -59,6 +65,7 @@ void ListenOnce() {
   if (g_listening) return;
   g_listening = true;
   WiFi.onEvent(OnStationEvent, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  WiFi.onEvent(OnStationEvent, ARDUINO_EVENT_WIFI_STA_GOT_IP);
 }
 
 String Join(const storage::Config& cfg, const char* path) {
@@ -113,7 +120,8 @@ void EnsureSta(const storage::Config& cfg) {
   WiFi.mode(WiFi.getMode() == WIFI_MODE_AP || WiFi.getMode() == WIFI_MODE_APSTA
                 ? WIFI_AP_STA
                 : WIFI_STA);
-  WiFi.setSleep(true);  // modem sleep: the loop is idle between fetches
+  // Keep the radio awake: reliable reconnects take priority over modem sleep.
+  WiFi.setSleep(false);
   // The driver retries on its own between our calls; begin() here only starts
   // a fresh attempt once the previous one has settled (connected, failed, or
   // its own timeout). Calling it mid-handshake answers 0x3007 and tears down
@@ -140,7 +148,7 @@ void PauseStation(bool paused) {
   }
 }
 
-uint8_t LastDisconnectReason() { return g_reason; }
+uint8_t LastDisconnectReason() { return g_reason.load(); }
 
 void ForgetDisconnectReason() { g_reason = 0; }
 

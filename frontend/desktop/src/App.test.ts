@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import type { TodayView } from './mygo';
 import App from './App.svelte';
@@ -102,5 +102,29 @@ describe('retained tray panel', () => {
     unmount();
     expect(stopTheme).toHaveBeenCalledOnce();
     expect(stopAccessibility).toHaveBeenCalledOnce();
+  });
+
+  it('refreshes device state while the tray panel stays open', async () => {
+    vi.useFakeTimers();
+    const next = {
+      ...initial,
+      devices: [
+        { id: 'screen', name: '屏幕', online: true, battery: '', climate: '', since: '在线' },
+      ],
+    };
+    const view = render(App);
+    try {
+      await act(async () => {
+        await Promise.resolve();
+      });
+      today.mockResolvedValueOnce(next);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(await screen.findByLabelText('在线')).toBeTruthy();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 });

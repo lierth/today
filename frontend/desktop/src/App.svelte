@@ -107,8 +107,12 @@
   onMount(() => {
     const stopAccessibility = watchAccessibility();
     const stopTheme = startTheme('system');
+    const timer = setInterval(() => {
+      if (!refreshing) void load();
+    }, 3000);
     void reload();
     return () => {
+      clearInterval(timer);
       stopAccessibility?.();
       stopTheme();
     };

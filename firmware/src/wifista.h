@@ -10,6 +10,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <atomic>
 
 namespace wifista {
 
@@ -62,9 +63,10 @@ class Station {
   // the driver is not retrying at all, and begin() is then the only kick that
   // can help. This is a watchdog, not a retry: the driver retries by itself.
   bool ShouldBegin(uint32_t now, uint32_t quietMs = kQuietMs) const {
-    if (began_ == 0) return true;
     if (status_ == kConnected) return false;
-    return static_cast<uint32_t>(now - since_) >= quietMs;
+    if (began_ == 0) return true;
+    // An event task may record activity just after the caller sampled `now`.
+    return static_cast<int32_t>(now - since_.load()) >= static_cast<int32_t>(quietMs);
   }
 
   // Touch records that the radio did something even though WiFi.status() did
@@ -75,13 +77,17 @@ class Station {
   void Touch(uint32_t now) { since_ = now; }
 
   // Began records that begin() was just called.
-  void Began(uint32_t now) { began_ = now == 0 ? 1 : now; }
+  void Began(uint32_t now) {
+    began_ = now == 0 ? 1 : now;
+    since_ = now;
+  }
 
   int status() const { return status_; }
 
  private:
   int status_ = -1;
-  uint32_t since_ = 0;
+  // Disconnect events run on the network task while the loop reads this clock.
+  std::atomic<uint32_t> since_{0};
   uint32_t began_ = 0;
 };
 

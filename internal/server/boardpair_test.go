@@ -107,3 +107,19 @@ func TestBoardPairingRequiresCodeBeforeCreatingDevice(t *testing.T) {
 		t.Fatal("re-pairing restored the previous token")
 	}
 }
+
+func TestNormalizeLocalHostname(t *testing.T) {
+	for _, test := range []struct {
+		input string
+		want  string
+	}{
+		{input: "MacBook-Pro", want: "macbook-pro.local"},
+		{input: "MacBook-Pro.local.", want: "macbook-pro.local"},
+		{input: "bad_name", want: ""},
+		{input: "host.example.com", want: ""},
+	} {
+		if got := normalizeLocalHostname(test.input); got != test.want {
+			t.Errorf("normalizeLocalHostname(%q) = %q, want %q", test.input, got, test.want)
+		}
+	}
+}

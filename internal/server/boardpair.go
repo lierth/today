@@ -23,6 +23,25 @@ var pairCodePattern = regexp.MustCompile(`^[0-9]{6}$`)
 var pairTicketPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 var localHostnamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}\.local$`)
 
+func normalizeLocalHostname(hostname string) string {
+	hostname = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(hostname)), ".")
+	if hostname != "" && !strings.Contains(hostname, ".") {
+		hostname += ".local"
+	}
+	if !localHostnamePattern.MatchString(hostname) {
+		return ""
+	}
+	return hostname
+}
+
+func localHostname() string {
+	hostname, err := os.Hostname()
+	if err != nil {
+		return ""
+	}
+	return normalizeLocalHostname(hostname)
+}
+
 // DiscoverBoards is host-only: browser visitors cannot scan the person's LAN.
 func (s *Server) DiscoverBoards(ctx context.Context) ([]boardlink.Board, error) {
 	scan := s.boardScan
@@ -100,11 +119,8 @@ func (s *Server) PairBoard(ctx context.Context, id, code, name string) (store.De
 	}
 	host := board.LocalIP
 	if runtime.GOOS == "darwin" {
-		if hostname, err := os.Hostname(); err == nil {
-			hostname = strings.TrimSuffix(strings.ToLower(hostname), ".")
-			if localHostnamePattern.MatchString(hostname) {
-				host = hostname
-			}
+		if hostname := localHostname(); hostname != "" {
+			host = hostname
 		}
 	}
 	committed, err := postBoard(ctx, client, board, "/pair", map[string]string{
