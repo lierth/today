@@ -2,7 +2,7 @@
   import Card from '../../lib/ui/Card.svelte';
   import Row from '../../lib/ui/Row.svelte';
   import Toggle from '../../lib/ui/Toggle.svelte';
-  import type { SettingsView } from '../../mygo';
+  import { Panel, type SettingsView } from '../../mygo';
 
   interface Props {
     data: SettingsView;
@@ -12,9 +12,20 @@
 
   const s = $derived(data.settings);
   const on = (key: string) => s[key] === 'true';
+  let error = $state('');
+
+  async function openWeatherApi() {
+    error = '';
+    try {
+      await Panel.openURL('https://www.weatherapi.com/signup.aspx');
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+  }
 </script>
 
 <div class="stack">
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
   <Card>
     <Row label="登录时启动">
       <Toggle
@@ -66,13 +77,18 @@
         />
       </Row>
       <Row label="WeatherAPI 密钥">
-        <input
-          type="text"
-          aria-label="WeatherAPI 密钥"
-          value=""
-          placeholder={s['weather_api_key'] || '粘贴密钥'}
-          onchange={(e) => save('weather_api_key', e.currentTarget.value)}
-        />
+        <div class="weather-key">
+          <input
+            type="text"
+            aria-label="WeatherAPI 密钥"
+            value=""
+            placeholder={s['weather_api_key'] || '粘贴密钥'}
+            onchange={(e) => save('weather_api_key', e.currentTarget.value)}
+          />
+          <button type="button" class="weather-link" onclick={() => void openWeatherApi()}>
+            weatherapi.com
+          </button>
+        </div>
       </Row>
       <Row label="定位失败时使用 IP 城市">
         <Toggle
@@ -91,6 +107,12 @@
     flex-direction: column;
     gap: 12px;
   }
+  .weather-key {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
   input,
   select {
     height: var(--ctl);
@@ -103,10 +125,42 @@
     font: inherit;
     font-size: 12px;
   }
+  .weather-key input {
+    flex: 1;
+    min-width: 0;
+  }
+  .weather-link {
+    flex: 0 0 auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ctl-fg);
+    font: inherit;
+    font-size: 11.5px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: default;
+  }
+  .weather-link:hover {
+    color: var(--fg);
+  }
+  .weather-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   input:focus,
   select:focus {
     outline: none;
     border-color: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .error {
+    margin: 0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: var(--error-soft, var(--pill));
+    color: var(--error);
+    font-size: 11.5px;
+    user-select: text;
   }
 </style>

@@ -4,15 +4,16 @@ import userEvent from '@testing-library/user-event';
 import type { SettingsView } from '../mygo';
 import Settings from './Settings.svelte';
 
-const { settingsData, setSetting, settingsReady } = vi.hoisted(() => ({
+const { settingsData, setSetting, settingsReady, openURL } = vi.hoisted(() => ({
   settingsData: vi.fn(),
   setSetting: vi.fn(),
   settingsReady: vi.fn(),
+  openURL: vi.fn(),
 }));
 
 vi.mock('mygo-runtime', () => ({ isMyGo: () => true }));
 vi.mock('../mygo', () => ({
-  Panel: { settingsData, setSetting, settingsReady, discoverBoards: async () => [] },
+  Panel: { settingsData, setSetting, settingsReady, openURL, discoverBoards: async () => [] },
 }));
 vi.mock('../lib/theme', async () => {
   const { writable } = await import('svelte/store');
@@ -70,6 +71,13 @@ describe('settings save', () => {
     await waitFor(() => expect(settingsReady).toHaveBeenCalledOnce());
     expect(screen.getByRole('alert').textContent).toContain('读取失败');
     expect(screen.getByRole('button', { name: '重新读取' })).toBeTruthy();
+  });
+
+  it('opens the WeatherAPI signup page beside the key field', async () => {
+    data.settings.weather_city = '北京';
+    render(Settings);
+    await userEvent.click(await screen.findByRole('button', { name: 'weatherapi.com' }));
+    expect(openURL).toHaveBeenCalledWith('https://www.weatherapi.com/signup.aspx');
   });
 
   it('keeps keyboard tab navigation visible and clears it after pointer input', async () => {

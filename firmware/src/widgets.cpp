@@ -75,25 +75,10 @@ int TextWidth(const char* s, int scale) {
 }
 
 int BatteryPercentRaw(int mv) {
-  // Resting-voltage curve for a single Li-ion cell; linear between points.
-  static const struct {
-    int mv;
-    int pct;
-  } kCurve[] = {
-      {3300, 0}, {3600, 10}, {3700, 30}, {3800, 55},
-      {3950, 75}, {4100, 95}, {4200, 100},
-  };
-  if (mv <= kCurve[0].mv) return 0;
-  const int last = static_cast<int>(sizeof(kCurve) / sizeof(kCurve[0])) - 1;
-  if (mv >= kCurve[last].mv) return 100;
-  for (int i = 1; i <= last; i++) {
-    if (mv <= kCurve[i].mv) {
-      const int span = kCurve[i].mv - kCurve[i - 1].mv;
-      const int dp = kCurve[i].pct - kCurve[i - 1].pct;
-      return kCurve[i - 1].pct + (mv - kCurve[i - 1].mv) * dp / span;
-    }
-  }
-  return 100;
+  // The board vendor maps the 18650's usable 2.5-4.2 V range to 0-100%.
+  if (mv <= 2500) return 0;
+  if (mv >= 4200) return 100;
+  return (mv - 2500) * 100 / (4200 - 2500);
 }
 
 }  // namespace
@@ -134,10 +119,12 @@ void DrawWifi(const tbf::Widget& rect, int rssi, bool connecting, bool portal,
     Text(rect.x + 2, textY, connecting ? "--" : "x", 1);
     return;
   }
-  // Three bars: weak < -80, ok < -65, strong otherwise.
-  int bars = 1;
-  if (rssi > -80) bars = 2;
-  if (rssi > -65) bars = 3;
+  // Three bars follow common Wi-Fi RSSI bands. An empty icon is still useful
+  // while connected at the edge of coverage, so it does not imply a failure.
+  int bars = 0;
+  if (rssi > -90 && rssi <= 0) bars = 1;
+  if (rssi > -80 && rssi <= 0) bars = 2;
+  if (rssi > -67 && rssi <= 0) bars = 3;
   const int baseY = rect.y + (rect.h - 9) / 2 + 9;
   for (int i = 0; i < 3; i++) {
     const int h = 3 + i * 3;

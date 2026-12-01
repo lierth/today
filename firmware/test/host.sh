@@ -21,6 +21,9 @@ clang++ -std=c++17 -Wall -Wextra -I firmware/src \
 clang++ -std=c++17 -Wall -Wextra -I firmware/src \
   firmware/test/wire_test.cpp firmware/src/tbf.cpp -o "$out/wire_test"
 "$out/wire_test" "$out/frame.bin"
+clang++ -std=c++17 -Wall -Wextra -I firmware/test/sensor_stubs -I firmware/src -I firmware/include \
+  firmware/test/sensors_test.cpp firmware/src/sensors.cpp -o "$out/sensors_test"
+"$out/sensors_test"
 clang++ -std=c++17 -Wall -Wextra -I firmware/test/audio_stubs -I firmware/src -I firmware/include \
   firmware/test/audio_test.cpp firmware/src/audio.cpp -o "$out/audio_test"
 "$out/audio_test"

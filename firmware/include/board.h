@@ -54,7 +54,7 @@ constexpr int kPinAudioDin = 10;   // codec -> ESP32 (unused, DAC only)
 constexpr int kPinAudioPa = 46;    // amplifier enable, active high
 constexpr uint8_t kAddrEs8311 = 0x18;
 
-// Battery: 100k/100k -> 1:3 divider, ADC1 channel 3.
+// Battery: 200k/100k -> 1:3 divider, ADC1 channel 3.
 constexpr int kPinBattery = 4;
 constexpr int kBatteryScale = 3;
 constexpr float kTemperatureOffsetC = 0.0f;  // panel/board self-heating trim

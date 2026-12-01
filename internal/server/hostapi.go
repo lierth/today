@@ -83,24 +83,13 @@ func batteryPercent(mv int) int {
 	if mv < 2500 {
 		return -1
 	}
-	points := []struct{ mv, pct int }{
-		{3300, 0}, {3600, 10}, {3700, 30}, {3800, 55}, {3950, 75}, {4100, 95}, {4200, 100},
-	}
-	if mv <= points[0].mv {
-		return 0
-	}
-	last := len(points) - 1
-	if mv >= points[last].mv {
+	if mv >= 4200 {
 		return 100
 	}
-	for i := 1; i <= last; i++ {
-		if mv <= points[i].mv {
-			span := points[i].mv - points[i-1].mv
-			dp := points[i].pct - points[i-1].pct
-			return points[i-1].pct + (mv-points[i-1].mv)*dp/span
-		}
+	if mv <= 2500 {
+		return 0
 	}
-	return 100
+	return (mv - 2500) * 100 / (4200 - 2500)
 }
 
 // Devices returns the device list with the fields the menu shows.

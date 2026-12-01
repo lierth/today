@@ -90,13 +90,14 @@
     try {
       const path = await Panel.chooseFirmware();
       if (!path) return;
-      if (path.endsWith('-full.bin')) {
-        error = '合并镜像仅用于 USB 刷机，请选择不带 -full 的应用固件。';
+      const name = path.split('/').pop()?.toLowerCase() ?? '';
+      if (name.includes('merged') || name.endsWith('-full.bin') || name.endsWith('_full.bin')) {
+        error = '这是 USB 合并镜像，请选择应用固件 firmware.bin 或 today-rlcd-版本.bin。';
         return;
       }
       firmwarePath = path;
-      const name = path.split('/').pop() ?? '';
-      firmwareVersion = name.replace(/^today-(?:rlcd-)?/, '').replace(/\.bin$/, '');
+      const version = name.replace(/^today-(?:rlcd-)?/, '').replace(/\.bin$/, '');
+      firmwareVersion = /^v?\d+(?:\.\d+){0,2}(?:[-+][a-z0-9.-]+)?$/i.test(version) ? version : '';
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     }
@@ -171,11 +172,15 @@
 
   <Card title="固件升级">
     <Row label="当前提供的版本" hint={data.firmware || '尚未上传固件'} />
-    <Row label="选择应用固件" hint={firmwarePath.split('/').pop() || '使用不带 -full 的 .bin 文件'}>
+    <Row
+      label="选择应用固件"
+      hint={firmwarePath.split('/').pop() ||
+        '选择 firmware.bin 或 today-rlcd-版本.bin，不要选 merged/full'}
+    >
       <button type="button" class="btn" onclick={chooseFirmware} disabled={busy}>选择文件</button>
     </Row>
     {#if firmwarePath}
-      <Row label="固件版本" hint="与这份固件的版本保持一致">
+      <Row label="固件版本" hint="填写如 0.4.0，与固件编译版本保持一致；先上传再推送">
         <input aria-label="固件版本" bind:value={firmwareVersion} placeholder="0.2.0" />
         <button
           type="button"

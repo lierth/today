@@ -125,7 +125,7 @@ func (s *Server) StageFirmware(src io.Reader, version string) error {
 	}
 	if len(data) < 288 || data[0] != 0xE9 || binary.LittleEndian.Uint16(data[12:14]) != 9 ||
 		binary.LittleEndian.Uint32(data[32:36]) != 0xABCD5432 {
-		return fmt.Errorf("请选择 ESP32-S3 的 OTA 应用固件；-full 合并镜像仅用于 USB 刷机")
+		return fmt.Errorf("请选择 ESP32-S3 的 OTA 应用固件；merged/full 合并镜像仅用于 USB 刷机")
 	}
 	version = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(version), "v"), "V")
 	if !release.ParseVersion(version).OK {
