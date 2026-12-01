@@ -49,11 +49,12 @@ type Item struct {
 // Weather is the second header line's tail, already reduced to the words the
 // panel can hold. The server fills it; the frame never calls the network.
 type Weather struct {
-	City  string  // may be empty: the layout then omits the city first
-	Text  string  // at most four Han characters (weather.Report.Short)
-	TempC float64 // current
-	MaxC  float64
-	MinC  float64
+	City      string  // retained for the app and tray weather line
+	Text      string  // standard short condition such as 晴、阵雨、多云
+	WindLevel int     // Beaufort force, 0–12
+	TempC     float64 // current temperature
+	MaxC      float64 // retained for compatibility with old callers
+	MinC      float64 // retained for compatibility with old callers
 }
 
 // Input is everything a frame depends on.
@@ -171,27 +172,14 @@ func drawHeader(c *canvas, date, small font.Face, in Input) {
 	if len(in.Items) > 0 {
 		line2 = fmt.Sprintf("%s · %d/%d", line2, done, len(in.Items))
 	}
-	// Weather comes last and degrades in two steps: first the city name, then
-	// the high/low pair. The condition and the current temperature are the
-	// parts a person actually reads, so they go last.
+	// Weather comes last in the standard compact form condition, wind force and
+	// current temperature. The city and high/low pair are no longer drawn here.
 	if w := in.Weather; w.Text != "" {
-		weather := fmt.Sprintf("%s %s %s–%s°", w.City, w.Text,
-			roundC(w.MinC), roundC(w.MaxC))
-		if w.City == "" {
-			weather = fmt.Sprintf("%s %s–%s°", w.Text, roundC(w.MinC), roundC(w.MaxC))
-		}
-		switch {
-		case fits(small, line2+" · "+weather, px(headerWidth)):
+		weather := fmt.Sprintf("%s %d级风 %s°", w.Text, w.WindLevel, roundC(w.TempC))
+		if fits(small, line2+" · "+weather, px(headerWidth)) {
 			line2 += " · " + weather
-		default:
-			// Drop the city, then the range; keep the condition if it fits.
-			noCity := fmt.Sprintf("%s %s–%s°", w.Text, roundC(w.MinC), roundC(w.MaxC))
-			cond := fmt.Sprintf("%s %s°", w.Text, roundC(w.TempC))
-			if fits(small, line2+" · "+noCity, px(headerWidth)) {
-				line2 += " · " + noCity
-			} else if fits(small, line2+" · "+cond, px(headerWidth)) {
-				line2 += " · " + cond
-			}
+		} else if fits(small, line2+" · "+w.Text+" "+roundC(w.TempC)+"°", px(headerWidth)) {
+			line2 += " · " + w.Text + " " + roundC(w.TempC) + "°"
 		}
 	}
 	line2 = truncate(small, line2, px(headerWidth))

@@ -1,7 +1,10 @@
 // Package weather fetches a one-day forecast from WeatherAPI.com.
 package weather
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // Report is what the frame and the settings page need. It is a value, not a
 // pointer, so a zero Report means "no weather to show".
@@ -11,6 +14,7 @@ type Report struct {
 	Text    string // condition.text, Chinese when lang=zh
 	Code    int    // condition.code, for the short-name table
 	TempC   float64
+	WindKph float64 // current wind speed
 	MaxC    float64
 	MinC    float64
 	Fetched time.Time // when this data left the API
@@ -27,11 +31,11 @@ func (r Report) Short() string {
 	if r.Code == 0 {
 		return ""
 	}
-	if n := len([]rune(r.Text)); n > 0 && n <= 4 {
-		return r.Text
-	}
 	if s, ok := shortNames[r.Code]; ok {
 		return s
+	}
+	if n := len([]rune(r.Text)); n > 0 && n <= 4 {
+		return r.Text
 	}
 	// Unknown long text: keep it recognisable rather than inventing a word.
 	runes := []rune(r.Text)
@@ -39,6 +43,47 @@ func (r Report) Short() string {
 		runes = runes[:4]
 	}
 	return string(runes)
+}
+
+// WindForce converts WeatherAPI's km/h reading to the Beaufort force used in
+// Chinese weather displays.
+func WindForce(kph float64) int {
+	switch {
+	case kph < 1:
+		return 0
+	case kph < 6:
+		return 1
+	case kph < 12:
+		return 2
+	case kph < 20:
+		return 3
+	case kph < 29:
+		return 4
+	case kph < 39:
+		return 5
+	case kph < 50:
+		return 6
+	case kph < 62:
+		return 7
+	case kph < 75:
+		return 8
+	case kph < 89:
+		return 9
+	case kph < 103:
+		return 10
+	case kph < 118:
+		return 11
+	default:
+		return 12
+	}
+}
+
+// Summary is the compact weather string shared by the app and tray.
+func (r Report) Summary() string {
+	if text := r.Short(); text != "" {
+		return fmt.Sprintf("%s %d级风 %s°", text, WindForce(r.WindKph), RoundC(r.TempC))
+	}
+	return ""
 }
 
 // Stale reports whether the data is old enough that the settings page should

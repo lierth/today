@@ -71,11 +71,12 @@ func (s *Server) headerWeather(ctx context.Context, r *http.Request, deviceID st
 		return frame.Weather{}
 	}
 	return frame.Weather{
-		City:  report.City,
-		Text:  report.Short(),
-		TempC: report.TempC,
-		MaxC:  report.MaxC,
-		MinC:  report.MinC,
+		City:      report.City,
+		Text:      report.Short(),
+		WindLevel: weather.WindForce(report.WindKph),
+		TempC:     report.TempC,
+		MaxC:      report.MaxC,
+		MinC:      report.MinC,
 	}
 }
 
@@ -170,18 +171,11 @@ func (s *Server) todayWeatherLine(ctx context.Context, r *http.Request) string {
 	if err != nil && report.City == "" {
 		return ""
 	}
-	w := weather.Report{
-		City:  report.City,
-		Text:  report.Short(),
-		TempC: report.TempC,
-		MaxC:  report.MaxC,
-		MinC:  report.MinC,
-	}
-	line := w.City
+	line := report.City
 	if line == "" {
 		line = "天气"
 	}
-	return line + " " + w.Text + " " + weather.RoundC(w.TempC) + "°"
+	return line + " " + report.Summary()
 }
 
 // WeatherLine is the tray's one-line forecast, read from the cache only (the
@@ -203,5 +197,5 @@ func (s *Server) WeatherLine(ctx context.Context) string {
 	if !ok {
 		return ""
 	}
-	return report.City + " " + report.Short() + " " + weather.RoundC(report.TempC) + "°"
+	return report.City + " " + report.Summary()
 }

@@ -22,9 +22,9 @@ var shortNames = map[int]string{
 	1027: "强沙尘", // Severe sandstorm
 	1030: "薄雾",  // Mist
 	1033: "烟",   // Smoke
-	1036: "烟霾",  // Smoky haze
-	1039: "雾霾",  // Smog
-	1042: "重雾霾", // Severe smog
+	1036: "霾",   // Smoky haze
+	1039: "霾",   // Smog
+	1042: "霾",   // Severe smog
 	1045: "浮尘",  // Saharan dust
 	1048: "浮尘",  // Dust
 	1063: "阵雨",  // Patchy rain possible

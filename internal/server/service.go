@@ -682,13 +682,11 @@ func (svc *Service) WeatherLine(ctx context.Context, hint Hint) (string, error) 
 	if err != nil && report.City == "" {
 		return "", nil
 	}
-	w := weather.Report{City: report.City, Text: report.Short(), TempC: report.TempC,
-		MaxC: report.MaxC, MinC: report.MinC}
-	line := w.City
+	line := report.City
 	if line == "" {
 		line = "天气"
 	}
-	return line + " " + w.Text + " " + weather.RoundC(w.TempC) + "°", nil
+	return line + " " + report.Summary(), nil
 }
 
 // WeatherLineCached reads only the cache; the tray menu uses it so opening
@@ -710,7 +708,7 @@ func (svc *Service) WeatherLineCached(ctx context.Context) string {
 	if !ok {
 		return ""
 	}
-	return report.City + " " + report.Short() + " " + weather.RoundC(report.TempC) + "°"
+	return report.City + " " + report.Summary()
 }
 
 // deviceCity is the per-board city, stored under a device-scoped key so a
@@ -762,5 +760,6 @@ func (svc *Service) HeaderWeather(ctx context.Context, deviceID string, hint Hin
 		return frame.Weather{}
 	}
 	return frame.Weather{City: report.City, Text: report.Short(),
-		TempC: report.TempC, MaxC: report.MaxC, MinC: report.MinC}
+		WindLevel: weather.WindForce(report.WindKph), TempC: report.TempC,
+		MaxC: report.MaxC, MinC: report.MinC}
 }

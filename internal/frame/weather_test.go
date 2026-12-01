@@ -8,8 +8,7 @@ import (
 )
 
 // The weather suffix must never push the second header line into the widget
-// column, and it must degrade in the documented order: city first, then the
-// high/low pair.
+// column, while keeping the standard condition, wind force and temperature.
 func TestHeaderWeatherFitsWidgets(t *testing.T) {
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
 	longCity := "内蒙古自治区呼和浩特市" // a name that is normally shortened
@@ -18,11 +17,11 @@ func TestHeaderWeatherFitsWidgets(t *testing.T) {
 		w    Weather
 	}{
 		{"no weather", Weather{}},
-		{"typical", Weather{City: "北京", Text: "晴", TempC: 3, MaxC: 12, MinC: -1}},
-		{"long city", Weather{City: longCity, Text: "晴", TempC: 3, MaxC: 12, MinC: -1}},
-		{"long condition", Weather{City: "北京", Text: "雷阵雪", TempC: 3, MaxC: 12, MinC: -1}},
-		{"both long", Weather{City: longCity, Text: "雷阵雪", TempC: -3, MaxC: -1, MinC: -12}},
-		{"no city", Weather{Text: "晴", TempC: 3, MaxC: 12, MinC: -1}},
+		{"typical", Weather{City: "北京", Text: "晴", WindLevel: 3, TempC: 3, MaxC: 12, MinC: -1}},
+		{"long city", Weather{City: longCity, Text: "晴", WindLevel: 3, TempC: 3, MaxC: 12, MinC: -1}},
+		{"long condition", Weather{City: "北京", Text: "雷阵雪", WindLevel: 5, TempC: 3, MaxC: 12, MinC: -1}},
+		{"both long", Weather{City: longCity, Text: "雷阵雪", WindLevel: 5, TempC: -3, MaxC: -1, MinC: -12}},
+		{"no city", Weather{Text: "晴", WindLevel: 3, TempC: 3, MaxC: 12, MinC: -1}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -61,10 +60,10 @@ func TestWriteWeatherPreviews(t *testing.T) {
 	}
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
 	cases := map[string]Weather{
-		"weather-long-city":   {City: "内蒙古自治区呼和浩特市", Text: "晴", TempC: 3, MaxC: 12, MinC: -1},
-		"weather-long-text":   {City: "北京", Text: "雷阵雪", TempC: -3, MaxC: -1, MinC: -12},
+		"weather-long-city":   {City: "内蒙古自治区呼和浩特市", Text: "晴", WindLevel: 3, TempC: 3, MaxC: 12, MinC: -1},
+		"weather-long-text":   {City: "北京", Text: "雷阵雪", WindLevel: 5, TempC: -3, MaxC: -1, MinC: -12},
 		"weather-none":        {},
-		"weather-summary-row": {City: "北京", Text: "多云", TempC: 8, MaxC: 15, MinC: 4},
+		"weather-summary-row": {City: "北京", Text: "多云", WindLevel: 2, TempC: 8, MaxC: 15, MinC: 4},
 	}
 	for name, w := range cases {
 		items := []Item{{ID: "00000000-0000-4000-8000-000000000001", Title: "写周报", StartsAt: &now}}

@@ -69,7 +69,7 @@ func TestSelectQueryPriority(t *testing.T) {
 
 const sampleBody = `{
   "location": {"name": "北京", "region": "北京市"},
-  "current": {"temp_c": 3.4, "condition": {"text": "局部有雨", "code": 1063}},
+  "current": {"temp_c": 3.4, "wind_kph": 18.0, "condition": {"text": "局部有雨", "code": 1063}},
   "forecast": {"forecastday": [{"day": {"maxtemp_c": 11.6, "mintemp_c": -2.4}}]}
 }`
 
@@ -84,7 +84,7 @@ func TestParse(t *testing.T) {
 	if r.Code != 1063 || r.Text != "局部有雨" {
 		t.Fatalf("condition: %+v", r)
 	}
-	if r.TempC != 3.4 || r.MaxC != 11.6 || r.MinC != -2.4 {
+	if r.TempC != 3.4 || r.WindKph != 18.0 || r.MaxC != 11.6 || r.MinC != -2.4 {
 		t.Fatalf("temps: %+v", r)
 	}
 }
@@ -109,7 +109,7 @@ func TestShortName(t *testing.T) {
 		want string
 	}{
 		{"short text is kept", Report{Code: 1000, Text: "晴"}, "晴"},
-		{"four chars is kept", Report{Code: 1063, Text: "局部有雨"}, "局部有雨"},
+		{"code chooses standard condition", Report{Code: 1063, Text: "局部有雨"}, "阵雨"},
 		{"long text uses the table", Report{Code: 1063, Text: "可能有零星阵雨"}, "阵雨"},
 		{"unknown code falls back to a cut", Report{Code: 99999, Text: "非常奇怪的天气现象"}, "非常奇怪"},
 		{"empty text uses the table", Report{Code: 1009}, "阴"},
@@ -119,6 +119,25 @@ func TestShortName(t *testing.T) {
 		if got := c.r.Short(); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestWindForceAndSummary(t *testing.T) {
+	for _, c := range []struct {
+		kph  float64
+		want int
+	}{
+		{0, 0}, {1, 1}, {5.9, 1}, {6, 2}, {11.9, 2}, {12, 3},
+		{20, 4}, {29, 5}, {39, 6}, {50, 7}, {62, 8}, {75, 9},
+		{89, 10}, {103, 11}, {118, 12},
+	} {
+		if got := WindForce(c.kph); got != c.want {
+			t.Errorf("WindForce(%v) = %d, want %d", c.kph, got, c.want)
+		}
+	}
+	r := Report{Code: 1000, Text: "晴", WindKph: 18, TempC: 23.4}
+	if got := r.Summary(); got != "晴 3级风 23°" {
+		t.Fatalf("Summary() = %q", got)
 	}
 }
 

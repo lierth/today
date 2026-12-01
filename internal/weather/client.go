@@ -63,6 +63,7 @@ type response struct {
 	} `json:"location"`
 	Current struct {
 		TempC     float64 `json:"temp_c"`
+		WindKph   float64 `json:"wind_kph"`
 		Condition struct {
 			Text string `json:"text"`
 			Code int    `json:"code"`
@@ -94,13 +95,14 @@ func Parse(body []byte) (Report, error) {
 	}
 	day := r.Forecast.Forecastday[0]
 	return Report{
-		City:   r.Location.Name,
-		Region: r.Location.Region,
-		Text:   r.Current.Condition.Text,
-		Code:   r.Current.Condition.Code,
-		TempC:  r.Current.TempC,
-		MaxC:   day.Day.MaxC,
-		MinC:   day.Day.MinC,
+		City:    r.Location.Name,
+		Region:  r.Location.Region,
+		Text:    r.Current.Condition.Text,
+		Code:    r.Current.Condition.Code,
+		TempC:   r.Current.TempC,
+		WindKph: r.Current.WindKph,
+		MaxC:    day.Day.MaxC,
+		MinC:    day.Day.MinC,
 	}, nil
 }
 
