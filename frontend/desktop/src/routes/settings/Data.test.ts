@@ -4,11 +4,15 @@ import userEvent from '@testing-library/user-event';
 import Data from './Data.svelte';
 import type { SettingsView } from '../../mygo';
 
-const { confirmRestore, chooseFirmware } = vi.hoisted(() => ({
+const { confirmRestore, chooseFirmware, uploadFirmware, pushFirmware } = vi.hoisted(() => ({
   confirmRestore: vi.fn(),
   chooseFirmware: vi.fn(),
+  uploadFirmware: vi.fn(),
+  pushFirmware: vi.fn(),
 }));
-vi.mock('../../mygo', () => ({ Panel: { confirmRestore, chooseFirmware } }));
+vi.mock('../../mygo', () => ({
+  Panel: { confirmRestore, chooseFirmware, uploadFirmware, pushFirmware },
+}));
 
 describe('backup selection', () => {
   it('shows the action target and updates it when that backup disappears', async () => {
@@ -42,5 +46,27 @@ describe('backup selection', () => {
 
     expect(screen.getByRole('alert').textContent).toContain('USB 合并镜像');
     expect(screen.queryByRole('textbox', { name: '固件版本' })).toBeNull();
+  });
+
+  it('keeps push enabled after staging until the refreshed settings arrive', async () => {
+    chooseFirmware.mockResolvedValueOnce('/tmp/firmware.bin');
+    uploadFirmware.mockResolvedValueOnce('1.2.3');
+    pushFirmware.mockResolvedValueOnce('1.2.3');
+    const data = {
+      version: '1.2.3',
+      firmware: '',
+      settings: {},
+      backups: [],
+    } as unknown as SettingsView;
+    render(Data, { props: { data, reload: vi.fn() } });
+
+    await userEvent.click(screen.getByRole('button', { name: '选择文件' }));
+    await userEvent.click(await screen.findByRole('button', { name: '上传' }));
+    await waitFor(() => expect(uploadFirmware).toHaveBeenCalledWith('/tmp/firmware.bin', '1.2.3'));
+
+    const push = screen.getByRole('button', { name: '推送升级' }) as HTMLButtonElement;
+    await waitFor(() => expect(push.disabled).toBe(false));
+    await userEvent.click(push);
+    expect(pushFirmware).toHaveBeenCalledOnce();
   });
 });

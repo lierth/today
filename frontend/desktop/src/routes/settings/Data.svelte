@@ -16,6 +16,10 @@
   let note = $state('');
   let firmwarePath = $state('');
   let firmwareVersion = $state('');
+  let uploadedFirmwareVersion = $state('');
+  const pendingFirmwareVersion = $derived(
+    uploadedFirmwareVersion || data.settings['firmware_pending_version'] || '',
+  );
   $effect(() => {
     if (!data.backups.some((backup) => backup.name === picked)) {
       picked = data.backups[0]?.name ?? '';
@@ -77,6 +81,7 @@
     error = '';
     try {
       note = await Panel.pushFirmware();
+      uploadedFirmwareVersion = '';
       await reload();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
@@ -97,7 +102,9 @@
       }
       firmwarePath = path;
       const version = name.replace(/^today-(?:rlcd-)?/, '').replace(/\.bin$/, '');
-      firmwareVersion = /^v?\d+(?:\.\d+){0,2}(?:[-+][a-z0-9.-]+)?$/i.test(version) ? version : '';
+      firmwareVersion = /^v?\d+(?:\.\d+){0,2}(?:[-+][a-z0-9.-]+)?$/i.test(version)
+        ? version
+        : data.version || data.firmware;
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     }
@@ -109,6 +116,7 @@
     try {
       const staged = await Panel.uploadFirmware(firmwarePath, firmwareVersion);
       note = `已上传 ${staged}，点击推送升级后发送给设备。`;
+      uploadedFirmwareVersion = staged.trim() || firmwareVersion.trim();
       firmwarePath = '';
       await reload();
     } catch (err) {
@@ -180,7 +188,10 @@
       <button type="button" class="btn" onclick={chooseFirmware} disabled={busy}>选择文件</button>
     </Row>
     {#if firmwarePath}
-      <Row label="固件版本" hint="填写如 0.4.0，与固件编译版本保持一致；先上传再推送">
+      <Row
+        label="固件版本"
+        hint="填写如 0.4.0，与固件编译版本保持一致；文件名没有版本时默认使用当前应用版本"
+      >
         <input aria-label="固件版本" bind:value={firmwareVersion} placeholder="0.2.0" />
         <button
           type="button"
@@ -194,15 +205,15 @@
     {/if}
     <Row
       label="推送到显示屏"
-      hint={data.settings['firmware_pending_version']
-        ? `待推送 ${data.settings['firmware_pending_version']}，升级后设备会自动重启`
+      hint={pendingFirmwareVersion
+        ? `待推送 ${pendingFirmwareVersion}，升级后设备会自动重启`
         : '先选择并上传固件，再推送升级'}
     >
       <button
         type="button"
         class="btn"
         onclick={pushFirmware}
-        disabled={busy || !data.settings['firmware_pending_version']}
+        disabled={busy || !pendingFirmwareVersion}
       >
         推送升级
       </button>
