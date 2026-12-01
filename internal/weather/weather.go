@@ -81,7 +81,8 @@ func WindForce(kph float64) int {
 // Summary is the compact weather string shared by the app and tray.
 func (r Report) Summary() string {
 	if text := r.Short(); text != "" {
-		return fmt.Sprintf("%s %d级风 %s°", text, WindForce(r.WindKph), RoundC(r.TempC))
+		return fmt.Sprintf("%s·%d级风·%s–%s°", text, WindForce(r.WindKph),
+			RoundC(r.MinC), RoundC(r.MaxC))
 	}
 	return ""
 }

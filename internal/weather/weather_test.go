@@ -108,11 +108,12 @@ func TestShortName(t *testing.T) {
 		r    Report
 		want string
 	}{
-		{"short text is kept", Report{Code: 1000, Text: "晴"}, "晴"},
+		{"standard sunny condition", Report{Code: 1000, Text: "晴"}, "晴天"},
+		{"cloudy uses the documented code", Report{Code: 1006, Text: "霾"}, "多云"},
 		{"code chooses standard condition", Report{Code: 1063, Text: "局部有雨"}, "阵雨"},
 		{"long text uses the table", Report{Code: 1063, Text: "可能有零星阵雨"}, "阵雨"},
 		{"unknown code falls back to a cut", Report{Code: 99999, Text: "非常奇怪的天气现象"}, "非常奇怪"},
-		{"empty text uses the table", Report{Code: 1009}, "阴"},
+		{"empty text uses the table", Report{Code: 1009}, "阴天"},
 		{"no code means nothing", Report{Text: "晴"}, ""},
 	}
 	for _, c := range cases {
@@ -135,8 +136,8 @@ func TestWindForceAndSummary(t *testing.T) {
 			t.Errorf("WindForce(%v) = %d, want %d", c.kph, got, c.want)
 		}
 	}
-	r := Report{Code: 1000, Text: "晴", WindKph: 18, TempC: 23.4}
-	if got := r.Summary(); got != "晴 3级风 23°" {
+	r := Report{Code: 1000, Text: "晴", WindKph: 18, TempC: 23.4, MaxC: 23.4}
+	if got := r.Summary(); got != "晴天·3级风·0–23°" {
 		t.Fatalf("Summary() = %q", got)
 	}
 }

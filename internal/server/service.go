@@ -686,7 +686,7 @@ func (svc *Service) WeatherLine(ctx context.Context, hint Hint) (string, error) 
 	if line == "" {
 		line = "天气"
 	}
-	return line + " " + report.Summary(), nil
+	return line + "·" + report.Summary(), nil
 }
 
 // WeatherLineCached reads only the cache; the tray menu uses it so opening
@@ -708,7 +708,7 @@ func (svc *Service) WeatherLineCached(ctx context.Context) string {
 	if !ok {
 		return ""
 	}
-	return report.City + " " + report.Summary()
+	return report.City + "·" + report.Summary()
 }
 
 // deviceCity is the per-board city, stored under a device-scoped key so a

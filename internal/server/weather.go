@@ -175,7 +175,7 @@ func (s *Server) todayWeatherLine(ctx context.Context, r *http.Request) string {
 	if line == "" {
 		line = "天气"
 	}
-	return line + " " + report.Summary()
+	return line + "·" + report.Summary()
 }
 
 // WeatherLine is the tray's one-line forecast, read from the cache only (the
@@ -197,5 +197,5 @@ func (s *Server) WeatherLine(ctx context.Context) string {
 	if !ok {
 		return ""
 	}
-	return report.City + " " + report.Summary()
+	return report.City + "·" + report.Summary()
 }

@@ -172,18 +172,38 @@ func drawHeader(c *canvas, date, small font.Face, in Input) {
 	if len(in.Items) > 0 {
 		line2 = fmt.Sprintf("%s · %d/%d", line2, done, len(in.Items))
 	}
-	// Weather comes last in the standard compact form condition, wind force and
-	// current temperature. The city and high/low pair are no longer drawn here.
+	// Weather comes last in the standard compact form city, condition, wind
+	// force and temperature range.
 	if w := in.Weather; w.Text != "" {
-		weather := fmt.Sprintf("%s %d级风 %s°", w.Text, w.WindLevel, roundC(w.TempC))
-		if fits(small, line2+" · "+weather, px(headerWidth)) {
-			line2 += " · " + weather
-		} else if fits(small, line2+" · "+w.Text+" "+roundC(w.TempC)+"°", px(headerWidth)) {
-			line2 += " · " + w.Text + " " + roundC(w.TempC) + "°"
+		weather := formatWeather(small, w, px(headerWidth))
+		separator := " · "
+		if fits(small, line2+separator+weather, px(headerWidth)) {
+			line2 += separator + weather
+		} else {
+			prefixWidth := px(headerWidth) - font.MeasureString(small, separator+weather).Ceil()
+			prefix := truncate(small, line2, prefixWidth)
+			if prefix != "" && fits(small, prefix+separator+weather, px(headerWidth)) {
+				line2 = prefix + separator + weather
+			} else {
+				line2 = weather
+			}
 		}
 	}
 	line2 = truncate(small, line2, px(headerWidth))
 	c.text(small, line2, px(16), baseline(small, 34, 18), 0)
+}
+
+func formatWeather(face font.Face, w Weather, width int) string {
+	condition := sanitize(w.Text)
+	wind := fmt.Sprintf("%d级风", w.WindLevel)
+	temperatures := fmt.Sprintf("%s–%s°", roundC(w.MinC), roundC(w.MaxC))
+	fixed := condition + "·" + wind + "·" + temperatures
+	cityWidth := width - font.MeasureString(face, fixed).Ceil() - font.MeasureString(face, "·").Ceil()
+	if cityWidth <= 0 || strings.TrimSpace(w.City) == "" {
+		return truncate(face, fixed, width)
+	}
+	city := truncate(face, sanitize(w.City), cityWidth)
+	return city + "·" + fixed
 }
 
 // fits reports whether s can be drawn in width logical pixels by face.

@@ -52,6 +52,8 @@ struct ClimateSample {
 };
 
 bool ReadClimateSample(ClimateSample* sample) {
+	if (!Shtc3Command(0x3517)) return false;  // wake
+	delay(1);
   if (!Shtc3Command(0x7866)) return false;  // normal, T first, no clock stretch
   delay(15);  // SHTC3's normal-mode measurement takes at most 12.1 ms.
 
@@ -107,8 +109,6 @@ bool RtcWrite(const struct tm& local) {
 
 bool ReadClimate(float* temperatureC, float* humidity) {
   if (temperatureC == nullptr || humidity == nullptr) return false;
-  if (!Shtc3Command(0x3517)) return false;  // wake
-  delay(1);
   // Consecutive normal-mode samples reduce the small amount of sensor noise
   // without changing the one-minute reporting cadence.
   constexpr uint8_t kSampleCount = 3;

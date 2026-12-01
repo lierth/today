@@ -7,6 +7,19 @@ import (
 	"time"
 )
 
+func TestFormatWeather(t *testing.T) {
+	face, err := faceAt(px(headerFontSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := formatWeather(face, Weather{
+		City: "北京", Text: "多云", WindLevel: 2, MinC: 4, MaxC: 8,
+	}, px(headerWidth))
+	if got != "北京·多云·2级风·4–8°" {
+		t.Fatalf("formatWeather() = %q", got)
+	}
+}
+
 // The weather suffix must never push the second header line into the widget
 // column, while keeping the standard condition, wind force and temperature.
 func TestHeaderWeatherFitsWidgets(t *testing.T) {
