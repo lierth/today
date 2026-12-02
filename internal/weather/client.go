@@ -172,14 +172,27 @@ func parseAmap(body []byte) (Report, error) {
 		return Report{}, fmt.Errorf("weather: amap: %s", r.Info)
 	}
 	live := r.Lives[0]
-	if len(r.Forecasts) == 0 || len(r.Forecasts[0].Casts) == 0 {
-		return Report{}, errors.New("weather: amap: no forecast")
+	report := Report{
+		City: live.City, Code: -1, Text: live.Weather, TempC: float64(live.Temperature),
+		WindKph: amapWindKph(live.WindPower),
+	}
+	if len(r.Forecasts) > 0 && len(r.Forecasts[0].Casts) > 0 {
+		report.MaxC = float64(r.Forecasts[0].Casts[0].DayTemp)
+		report.MinC = float64(r.Forecasts[0].Casts[0].NightTemp)
+	}
+	return report, nil
+}
+
+func parseAmapForecast(body []byte) (float64, float64, error) {
+	var r amapResponse
+	if err := json.Unmarshal(body, &r); err != nil {
+		return 0, 0, fmt.Errorf("weather: amap forecast parse: %w", err)
+	}
+	if r.Status != "1" || len(r.Forecasts) == 0 || len(r.Forecasts[0].Casts) == 0 {
+		return 0, 0, fmt.Errorf("weather: amap forecast: %s", r.Info)
 	}
 	cast := r.Forecasts[0].Casts[0]
-	return Report{
-		City: live.City, Code: -1, Text: live.Weather, TempC: float64(live.Temperature),
-		WindKph: amapWindKph(live.WindPower), MaxC: float64(cast.DayTemp), MinC: float64(cast.NightTemp),
-	}, nil
+	return float64(cast.DayTemp), float64(cast.NightTemp), nil
 }
 
 func amapWindKph(raw string) float64 {
@@ -407,9 +420,15 @@ func (c *Client) fetchAmap(ctx context.Context, key, q string, now time.Time) (R
 	params := url.Values{}
 	params.Set("key", key)
 	params.Set("city", q)
-	params.Set("extensions", "all")
+	params.Set("extensions", "base")
 	report, err := c.fetchAmapURL(ctx, params, now)
 	if err == nil {
+		params.Set("extensions", "all")
+		maxC, minC, forecastErr := c.fetchAmapForecastURL(ctx, params)
+		if forecastErr != nil {
+			return Report{}, forecastErr
+		}
+		report.MaxC, report.MinC = maxC, minC
 		return report, nil
 	}
 	// Amap's weather API documents city codes as the canonical input. Resolve
@@ -435,7 +454,17 @@ func (c *Client) fetchAmap(ctx context.Context, key, q string, now time.Time) (R
 		return Report{}, err
 	}
 	params.Set("city", gr.Geocodes[0].Adcode)
-	return c.fetchAmapURL(ctx, params, now)
+	report, err = c.fetchAmapURL(ctx, params, now)
+	if err != nil {
+		return Report{}, err
+	}
+	params.Set("extensions", "all")
+	maxC, minC, err := c.fetchAmapForecastURL(ctx, params)
+	if err != nil {
+		return Report{}, err
+	}
+	report.MaxC, report.MinC = maxC, minC
+	return report, nil
 }
 
 func (c *Client) fetchAmapURL(ctx context.Context, params url.Values, now time.Time) (Report, error) {
@@ -461,6 +490,26 @@ func (c *Client) fetchAmapURL(ctx context.Context, params url.Values, now time.T
 	}
 	report.Fetched = now
 	return report, nil
+}
+
+func (c *Client) fetchAmapForecastURL(ctx context.Context, params url.Values) (float64, float64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, AmapBaseURL+"?"+params.Encode(), nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return 0, 0, redactURLError(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return 0, 0, fmt.Errorf("weather: amap forecast read: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return 0, 0, &APIError{Status: resp.StatusCode, Body: string(body)}
+	}
+	return parseAmapForecast(body)
 }
 
 // RoundC formats a Celsius value the way the board draws it: whole degrees,

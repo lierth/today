@@ -701,9 +701,10 @@ func (s *Server) apiWeather(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, _ := s.svc.RawSettings(r.Context())
+	amapKey, weatherKey := weatherKeys(st)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"line": line, "city": st["weather_city"],
-		"key_set": strings.TrimSpace(st["weather_api_key"]) != "" || strings.TrimSpace(st["amap_weather_key"]) != "",
+		"key_set": amapKey != "" || weatherKey != "",
 	})
 }
 

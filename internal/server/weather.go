@@ -11,6 +11,18 @@ import (
 	"today/internal/weather"
 )
 
+// weatherKeys applies the provider switches before callers reach the client.
+// A disabled provider behaves as if its key were absent, without deleting it.
+func weatherKeys(st map[string]string) (amapKey, weatherKey string) {
+	if st["weather_amap_enabled"] != "false" {
+		amapKey = strings.TrimSpace(st["amap_weather_key"])
+	}
+	if st["weather_api_enabled"] != "false" {
+		weatherKey = strings.TrimSpace(st["weather_api_key"])
+	}
+	return amapKey, weatherKey
+}
+
 // deviceCity reads the per-device city from settings under a device-scoped key.
 // It lives in settings rather than a devices column so a device rename or a
 // database from an older version keeps working without a migration.
@@ -54,8 +66,7 @@ func (s *Server) headerWeather(ctx context.Context, r *http.Request, deviceID st
 	if err != nil {
 		return frame.Weather{}
 	}
-	amapKey := strings.TrimSpace(st["amap_weather_key"])
-	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	amapKey, weatherKey := weatherKeys(st)
 	if amapKey == "" && weatherKey == "" {
 		return frame.Weather{}
 	}
@@ -129,8 +140,7 @@ func (s *Server) weatherStatus(ctx context.Context) weatherStatus {
 	if err != nil {
 		return weatherStatus{}
 	}
-	amapKey := strings.TrimSpace(st["amap_weather_key"])
-	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	amapKey, weatherKey := weatherKeys(st)
 	status := weatherStatus{KeySet: amapKey != "" || weatherKey != ""}
 	if amapKey != "" {
 		status.Masked = maskKey(amapKey)
@@ -169,8 +179,7 @@ func (s *Server) todayWeatherLine(ctx context.Context, r *http.Request) string {
 	if err != nil {
 		return ""
 	}
-	amapKey := strings.TrimSpace(st["amap_weather_key"])
-	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	amapKey, weatherKey := weatherKeys(st)
 	loc := s.weatherQuery(ctx, r, "")
 	if (amapKey == "" && weatherKey == "") || loc.Q == "" {
 		return ""
@@ -193,8 +202,7 @@ func (s *Server) WeatherLine(ctx context.Context) string {
 	if err != nil {
 		return ""
 	}
-	amapKey := strings.TrimSpace(st["amap_weather_key"])
-	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	amapKey, weatherKey := weatherKeys(st)
 	if amapKey == "" && weatherKey == "" {
 		return ""
 	}

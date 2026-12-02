@@ -99,6 +99,13 @@
           </button>
         </div>
       </Row>
+      <Row label="启用高德天气">
+        <Toggle
+          checked={s['weather_amap_enabled'] !== 'false'}
+          label="启用高德天气"
+          onchange={(v) => save('weather_amap_enabled', String(v))}
+        />
+      </Row>
       <Row label="WeatherAPI 密钥（备用）">
         <div class="weather-key">
           <input
@@ -112,6 +119,13 @@
             weatherapi.com
           </button>
         </div>
+      </Row>
+      <Row label="启用 WeatherAPI 备用服务">
+        <Toggle
+          checked={s['weather_api_enabled'] !== 'false'}
+          label="启用 WeatherAPI 备用服务"
+          onchange={(v) => save('weather_api_enabled', String(v))}
+        />
       </Row>
       <Row label="定位失败时使用 IP 城市">
         <Toggle

@@ -640,8 +640,7 @@ func (svc *Service) WeatherStatus(ctx context.Context) weatherStatus {
 	if err != nil {
 		return weatherStatus{}
 	}
-	amapKey := strings.TrimSpace(st["amap_weather_key"])
-	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	amapKey, weatherKey := weatherKeys(st)
 	status := weatherStatus{KeySet: amapKey != "" || weatherKey != ""}
 	if amapKey != "" {
 		status.Masked = maskKey(amapKey)
@@ -679,8 +678,7 @@ func (svc *Service) WeatherLine(ctx context.Context, hint Hint) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	amapKey := strings.TrimSpace(st["amap_weather_key"])
-	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	amapKey, weatherKey := weatherKeys(st)
 	loc := svc.weatherQuery(ctx, hint, "")
 	if (amapKey == "" && weatherKey == "") || loc.Q == "" || svc.weather == nil {
 		return "", nil
@@ -703,8 +701,7 @@ func (svc *Service) WeatherLineCached(ctx context.Context) string {
 	if err != nil || svc.weather == nil {
 		return ""
 	}
-	amapKey := strings.TrimSpace(st["amap_weather_key"])
-	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	amapKey, weatherKey := weatherKeys(st)
 	if amapKey == "" && weatherKey == "" {
 		return ""
 	}
@@ -752,8 +749,7 @@ func (svc *Service) HeaderWeather(ctx context.Context, deviceID string, hint Hin
 	if err != nil || svc.weather == nil {
 		return frame.Weather{}
 	}
-	amapKey := strings.TrimSpace(st["amap_weather_key"])
-	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	amapKey, weatherKey := weatherKeys(st)
 	if amapKey == "" && weatherKey == "" {
 		return frame.Weather{}
 	}
