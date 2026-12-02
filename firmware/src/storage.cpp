@@ -40,6 +40,15 @@ void Begin() {
   }
 }
 
+void FactoryReset() {
+  // NVS contains credentials, cursor, acknowledgements and response headers.
+  // Clearing the namespace preserves unrelated firmware/NVS namespaces.
+  prefs.clear();
+  LittleFS.remove(kFramePath);
+  LittleFS.remove("/frame.tmp");
+  LittleFS.remove("/config.json");
+}
+
 Config LoadConfig() {
   Config cfg;
   cfg.wifiSsid = ReadString("ssid");

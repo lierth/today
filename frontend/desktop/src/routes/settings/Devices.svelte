@@ -18,6 +18,7 @@
 
   let busy = $state(false);
   let error = $state('');
+  let notice = $state('');
   let preview = $state('');
   let soundSent = $state('');
   let previewOf = $state('');
@@ -67,6 +68,7 @@
     if (busy) return;
     busy = true;
     error = '';
+    notice = '';
     try {
       await job();
     } catch (err) {
@@ -118,10 +120,21 @@
       await reload();
     });
   }
+
+  async function factoryReset(device: DeviceRow) {
+    if (!window.confirm(`恢复出厂设置会清除 ${device.name} 的 Wi‑Fi、配对信息和缓存，之后需要重新配对。确定继续吗？`))
+      return;
+    await run(async () => {
+      await Panel.factoryResetDevice(device.id);
+      notice = '已发送恢复出厂请求，板子将在下一次联网刷新时重启。';
+      await reload();
+    });
+  }
 </script>
 
 <fieldset class="stack" disabled={busy} aria-busy={busy}>
   {#if error || scanError}<p class="error" role="alert">{error || scanError}</p>{/if}
+  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
   <Card>
     <div class="discovery-head">
@@ -200,6 +213,7 @@
               {previewOf === device.id ? '收起预览' : '布局预览'}
             </button>
             <button type="button" class="danger" onclick={() => revoke(device)}>取消配对</button>
+            <button type="button" class="danger" onclick={() => factoryReset(device)}>恢复出厂设置</button>
           </div>
           {#if previewOf === device.id && preview}
             <img class="frame" src={preview} alt="{device.name} 的布局预览，时钟和状态为示意值" />
@@ -356,6 +370,11 @@
   .error {
     margin: 0;
     color: var(--error);
+    font-size: 12px;
+  }
+  .notice {
+    margin: 0;
+    color: var(--ok, #28724f);
     font-size: 12px;
   }
 </style>

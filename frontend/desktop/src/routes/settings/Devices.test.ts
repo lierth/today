@@ -4,13 +4,14 @@ import userEvent from '@testing-library/user-event';
 import Devices from './Devices.svelte';
 import type { SettingsView } from '../../mygo';
 
-const { revoke, discover, pair } = vi.hoisted(() => ({
+const { revoke, discover, pair, factoryReset } = vi.hoisted(() => ({
   revoke: vi.fn(),
   discover: vi.fn(),
   pair: vi.fn(),
+  factoryReset: vi.fn(),
 }));
 vi.mock('../../mygo', () => ({
-  Panel: { revokeDevice: revoke, discoverBoards: discover, pairBoard: pair },
+  Panel: { revokeDevice: revoke, discoverBoards: discover, pairBoard: pair, factoryResetDevice: factoryReset },
 }));
 vi.mock('../../lib/theme', async () => {
   const { writable } = await import('svelte/store');
@@ -37,6 +38,7 @@ describe('device pairing', () => {
     revoke.mockReset();
     discover.mockReset().mockResolvedValue([]);
     pair.mockReset();
+    factoryReset.mockReset();
     vi.spyOn(window, 'confirm').mockReturnValue(false);
   });
 
@@ -87,6 +89,17 @@ describe('device pairing', () => {
     expect(pair).toHaveBeenCalledWith('today-aabbccddeeff', '123456', '书房');
     expect(reload).toHaveBeenCalledOnce();
     expect(screen.queryByRole('textbox', { name: '屏幕配对码' })).toBeNull();
+  });
+
+  it('requires confirmation before requesting a factory reset', async () => {
+    render(Devices, { props: { data, reload: vi.fn() } });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '恢复出厂设置' }));
+    expect(window.confirm).toHaveBeenCalled();
+    expect(factoryReset).not.toHaveBeenCalled();
+    vi.mocked(window.confirm).mockReturnValue(true);
+    await user.click(screen.getByRole('button', { name: '恢复出厂设置' }));
+    expect(factoryReset).toHaveBeenCalledWith('desk');
   });
 
   it('keeps the code and name available when the board refuses pairing', async () => {

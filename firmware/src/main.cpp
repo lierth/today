@@ -469,6 +469,13 @@ void Fetch(bool repaintAlways) {
   const bool force = storage::TakeForceFull();
   net::FetchResult res = net::FetchFrame(cfg, etag, force, wire, &frame);
   lastFrameAt = millis();
+  if (res.factoryReset) {
+    Serial.println("fetch: factory reset requested");
+    storage::FactoryReset();
+    delay(500);
+    ESP.restart();
+    return;
+  }
   if (res.status != 304 && res.status != 200) {
     Serial.printf("fetch: %d\n", res.status);
     return;

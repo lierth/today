@@ -248,6 +248,9 @@ func (s *Server) SettingsSnapshot(ctx context.Context) (map[string]string, error
 	if v := out["weather_api_key"]; v != "" {
 		out["weather_api_key"] = maskKey(v)
 	}
+	if v := out["amap_weather_key"]; v != "" {
+		out["amap_weather_key"] = maskKey(v)
+	}
 	out["timezone"] = displayTimezone(st["timezone"])
 	return out, nil
 }

@@ -22,6 +22,15 @@
       error = err instanceof Error ? err.message : String(err);
     }
   }
+
+  async function openAmap() {
+    error = '';
+    try {
+      await Panel.openURL('https://console.amap.com/dev/key/app');
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+  }
 </script>
 
 <div class="stack">
@@ -76,7 +85,21 @@
           onchange={(e) => save('weather_city', e.currentTarget.value)}
         />
       </Row>
-      <Row label="WeatherAPI 密钥">
+      <Row label="高德天气密钥（主）">
+        <div class="weather-key">
+          <input
+            type="text"
+            aria-label="高德天气密钥"
+            value=""
+            placeholder={s['amap_weather_key'] || '粘贴 Web 服务 key'}
+            onchange={(e) => save('amap_weather_key', e.currentTarget.value)}
+          />
+          <button type="button" class="weather-link" onclick={() => void openAmap()}>
+            高德控制台
+          </button>
+        </div>
+      </Row>
+      <Row label="WeatherAPI 密钥（备用）">
         <div class="weather-key">
           <input
             type="text"

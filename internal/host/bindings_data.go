@@ -237,6 +237,19 @@ func (p *Panel) RevokeDevice(ctx context.Context, id string) error {
 	return nil
 }
 
+// FactoryResetDevice asks the board to clear its Wi-Fi, pairing credentials,
+// cached frame and local state on the next authenticated poll.
+func (p *Panel) FactoryResetDevice(ctx context.Context, id string) error {
+	if p == nil || p.h == nil || p.h.srv == nil {
+		return errNoHost
+	}
+	if err := p.h.srv.RequestFactoryReset(ctx, id); err != nil {
+		return err
+	}
+	p.h.kick()
+	return nil
+}
+
 // DeviceToken mints a token and returns the four lines to type on the board.
 // The token is shown once: only its hash is stored.
 func (p *Panel) DeviceToken(ctx context.Context, id string) (SetupLines, error) {

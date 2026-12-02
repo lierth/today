@@ -14,15 +14,21 @@ import (
 	"time"
 )
 
-// BaseURL is the only endpoint used. Tests point it at an httptest server.
+// BaseURL is the WeatherAPI endpoint. Tests point it at an httptest server.
 var BaseURL = "https://api.weatherapi.com/v1/forecast.json"
+
+// AmapBaseURL is the primary mainland-China weather endpoint. Tests replace it
+// alongside BaseURL.
+var AmapBaseURL = "https://restapi.amap.com/v3/weather/weatherInfo"
+
+var AmapGeocodeBaseURL = "https://restapi.amap.com/v3/geocode/geo"
 
 // DefaultTimeout bounds one refresh; the frame path must never wait on it.
 const DefaultTimeout = 5 * time.Second
 
-// CacheTTL is how long one `q` result is reused. One board refreshes every 30
-// minutes, i.e. 48 calls a day against a 100,000/month free allowance.
-const CacheTTL = 30 * time.Minute
+// CacheTTL is how long one `q` result is reused. One board refreshes once an
+// hour, which keeps the free provider quotas comfortable.
+const CacheTTL = time.Hour
 
 // ErrNoKey means the person has not configured WeatherAPI yet.
 var ErrNoKey = errors.New("weather: no API key")
@@ -79,6 +85,54 @@ type response struct {
 	} `json:"forecast"`
 }
 
+type amapResponse struct {
+	Status string `json:"status"`
+	Info   string `json:"info"`
+	Lives  []struct {
+		City        string    `json:"city"`
+		Weather     string    `json:"weather"`
+		Temperature amapFloat `json:"temperature"`
+		WindPower   string    `json:"windpower"`
+		Humidity    amapFloat `json:"humidity"`
+	} `json:"lives"`
+	Forecasts []struct {
+		Casts []struct {
+			DayTemp   amapFloat `json:"daytemp"`
+			NightTemp amapFloat `json:"nighttemp"`
+		} `json:"casts"`
+	} `json:"forecasts"`
+}
+
+// Amap's JSON examples encode numeric weather fields as strings. Accept both
+// that wire format and numeric values returned by compatible gateways.
+type amapFloat float64
+
+func (f *amapFloat) UnmarshalJSON(b []byte) error {
+	var n float64
+	if err := json.Unmarshal(b, &n); err == nil {
+		*f = amapFloat(n)
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	n, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil {
+		return err
+	}
+	*f = amapFloat(n)
+	return nil
+}
+
+type amapGeocodeResponse struct {
+	Status   string `json:"status"`
+	Info     string `json:"info"`
+	Geocodes []struct {
+		Adcode string `json:"adcode"`
+	} `json:"geocodes"`
+}
+
 // Parse reads one forecast.json body. It is exported for the tests and for the
 // CLI, and it rejects a body that lacks the fields the panel draws, so a
 // schema change surfaces as an error instead of a row of zeros.
@@ -104,6 +158,52 @@ func Parse(body []byte) (Report, error) {
 		MaxC:    day.Day.MaxC,
 		MinC:    day.Day.MinC,
 	}, nil
+}
+
+func parseAmap(body []byte) (Report, error) {
+	var r amapResponse
+	if err := json.Unmarshal(body, &r); err != nil {
+		return Report{}, fmt.Errorf("weather: amap parse: %w", err)
+	}
+	if r.Status != "1" || len(r.Lives) == 0 || r.Lives[0].City == "" {
+		if r.Info == "" {
+			r.Info = "unknown response"
+		}
+		return Report{}, fmt.Errorf("weather: amap: %s", r.Info)
+	}
+	live := r.Lives[0]
+	if len(r.Forecasts) == 0 || len(r.Forecasts[0].Casts) == 0 {
+		return Report{}, errors.New("weather: amap: no forecast")
+	}
+	cast := r.Forecasts[0].Casts[0]
+	return Report{
+		City: live.City, Code: -1, Text: live.Weather, TempC: float64(live.Temperature),
+		WindKph: amapWindKph(live.WindPower), MaxC: float64(cast.DayTemp), MinC: float64(cast.NightTemp),
+	}, nil
+}
+
+func amapWindKph(raw string) float64 {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0
+	}
+	if i := strings.IndexAny(raw, "-~至"); i >= 0 {
+		raw = raw[:i]
+	}
+	n, err := strconv.ParseFloat(strings.Trim(raw, "级 "), 64)
+	if err != nil {
+		return 0
+	}
+	// Amap reports Beaufort force. Convert to a representative km/h value so
+	// the existing wind formatter keeps one consistent display rule.
+	return []float64{0, 5, 11, 19, 28, 38, 49, 61, 74, 88, 102, 117, 130}[minInt(int(n), 12)]
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 // Client fetches and caches forecasts. One client per server process; it is
@@ -141,8 +241,14 @@ func New() *Client {
 // starts. The returned error is advisory: it is non-nil only when there is no
 // usable value, so callers may draw whatever they got. A stale value is never
 // paired with an error.
-func (c *Client) Report(_ context.Context, key, q string) (Report, error) {
-	if key == "" {
+func (c *Client) Report(ctx context.Context, key, q string) (Report, error) {
+	return c.ReportWithFallback(ctx, "", key, q)
+}
+
+// ReportWithFallback prefers Amap and falls back to WeatherAPI when the
+// primary request fails. The frame path remains stale-while-revalidate.
+func (c *Client) ReportWithFallback(_ context.Context, amapKey, weatherKey, q string) (Report, error) {
+	if strings.TrimSpace(amapKey) == "" && strings.TrimSpace(weatherKey) == "" {
 		return Report{}, ErrNoKey
 	}
 	if q == "" {
@@ -155,7 +261,7 @@ func (c *Client) Report(_ context.Context, key, q string) (Report, error) {
 		c.mu.Unlock()
 		return e.report, nil
 	}
-	if e.inflight || key == "" {
+	if e.inflight {
 		c.mu.Unlock()
 		return e.report, nil // stale value (or zero) while a refresh runs
 	}
@@ -165,7 +271,7 @@ func (c *Client) Report(_ context.Context, key, q string) (Report, error) {
 
 	// The refresh must not inherit the frame request's deadline: the client
 	// has already been answered.
-	go c.refresh(key, q)
+	go c.refresh(amapKey, weatherKey, q)
 	if ok {
 		return e.report, nil
 	}
@@ -174,11 +280,11 @@ func (c *Client) Report(_ context.Context, key, q string) (Report, error) {
 
 // refresh fetches one q in the background, with its own timeout, and clears
 // the in-flight marker whatever happens.
-func (c *Client) refresh(key, q string) {
+func (c *Client) refresh(amapKey, weatherKey, q string) {
 	ctx, cancel := context.WithTimeout(context.Background(), DefaultTimeout)
 	defer cancel()
 	now := c.Now()
-	report, err := c.fetch(ctx, key, q, now)
+	report, err := c.fetchWithFallback(ctx, amapKey, weatherKey, q, now)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.cache[q]
@@ -213,11 +319,15 @@ func (c *Client) WaitRefresh(q string) {
 // RefreshNow forces a synchronous fetch (settings page button). It returns the
 // report and any error.
 func (c *Client) RefreshNow(ctx context.Context, key, q string) (Report, error) {
-	if key == "" {
+	return c.RefreshNowWithFallback(ctx, "", key, q)
+}
+
+func (c *Client) RefreshNowWithFallback(ctx context.Context, amapKey, weatherKey, q string) (Report, error) {
+	if strings.TrimSpace(amapKey) == "" && strings.TrimSpace(weatherKey) == "" {
 		return Report{}, ErrNoKey
 	}
 	now := c.Now()
-	report, err := c.fetch(ctx, key, q, now)
+	report, err := c.fetchWithFallback(ctx, amapKey, weatherKey, q, now)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err != nil {
@@ -250,7 +360,20 @@ func (c *Client) LastError() (error, time.Time) {
 	return c.lastErr, c.lastAt
 }
 
-func (c *Client) fetch(ctx context.Context, key, q string, now time.Time) (Report, error) {
+func (c *Client) fetchWithFallback(ctx context.Context, amapKey, weatherKey, q string, now time.Time) (Report, error) {
+	if strings.TrimSpace(amapKey) != "" {
+		report, err := c.fetchAmap(ctx, amapKey, q, now)
+		if err == nil {
+			return report, nil
+		}
+		if strings.TrimSpace(weatherKey) == "" {
+			return Report{}, err
+		}
+	}
+	return c.fetchWeatherAPI(ctx, weatherKey, q, now)
+}
+
+func (c *Client) fetchWeatherAPI(ctx context.Context, key, q string, now time.Time) (Report, error) {
 	params := url.Values{}
 	params.Set("key", key)
 	params.Set("q", q)
@@ -273,6 +396,66 @@ func (c *Client) fetch(ctx context.Context, key, q string, now time.Time) (Repor
 		return Report{}, &APIError{Status: resp.StatusCode, Body: string(body)}
 	}
 	report, err := Parse(body)
+	if err != nil {
+		return Report{}, err
+	}
+	report.Fetched = now
+	return report, nil
+}
+
+func (c *Client) fetchAmap(ctx context.Context, key, q string, now time.Time) (Report, error) {
+	params := url.Values{}
+	params.Set("key", key)
+	params.Set("city", q)
+	params.Set("extensions", "all")
+	report, err := c.fetchAmapURL(ctx, params, now)
+	if err == nil {
+		return report, nil
+	}
+	// Amap's weather API documents city codes as the canonical input. Resolve
+	// a human-entered city name once, then retry with the returned adcode.
+	geo := url.Values{}
+	geo.Set("key", key)
+	geo.Set("address", q)
+	req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, AmapGeocodeBaseURL+"?"+geo.Encode(), nil)
+	if reqErr != nil {
+		return Report{}, err
+	}
+	resp, reqErr := c.HTTP.Do(req)
+	if reqErr != nil {
+		return Report{}, err
+	}
+	body, reqErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	resp.Body.Close()
+	if reqErr != nil {
+		return Report{}, err
+	}
+	var gr amapGeocodeResponse
+	if json.Unmarshal(body, &gr) != nil || gr.Status != "1" || len(gr.Geocodes) == 0 || gr.Geocodes[0].Adcode == "" {
+		return Report{}, err
+	}
+	params.Set("city", gr.Geocodes[0].Adcode)
+	return c.fetchAmapURL(ctx, params, now)
+}
+
+func (c *Client) fetchAmapURL(ctx context.Context, params url.Values, now time.Time) (Report, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, AmapBaseURL+"?"+params.Encode(), nil)
+	if err != nil {
+		return Report{}, err
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return Report{}, redactURLError(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return Report{}, fmt.Errorf("weather: amap read: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return Report{}, &APIError{Status: resp.StatusCode, Body: string(body)}
+	}
+	report, err := parseAmap(body)
 	if err != nil {
 		return Report{}, err
 	}

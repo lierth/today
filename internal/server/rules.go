@@ -72,7 +72,7 @@ func shownSettings(st map[string]string) map[string]string {
 		if k == "auth_password_hash" || k == "auth_session_key" {
 			continue
 		}
-		if k == "weather_api_key" {
+		if k == "weather_api_key" || k == "amap_weather_key" {
 			out[k] = maskKey(v)
 			continue
 		}

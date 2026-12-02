@@ -48,6 +48,7 @@ struct FetchResult {
   String alarms;              // X-Alarms: Unix seconds, comma separated
   String sound;               // X-Sound: vol=60;keys=1;alarm=1
   bool soundPreview = false;  // X-Sound-Preview: play one test tone
+  bool factoryReset = false;  // X-Factory-Reset: clear local state and reboot
 };
 
 // FetchFrame writes the bitmap into `buf` and points `out->bitmap` into it.

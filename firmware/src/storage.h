@@ -23,6 +23,8 @@ struct OutboxOp {
 };
 
 void Begin();
+// Clear credentials, cached frame and all local board state.
+void FactoryReset();
 Config LoadConfig();
 void SaveConfig(const Config& cfg);
 bool Configured();

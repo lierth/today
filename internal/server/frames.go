@@ -73,6 +73,36 @@ func (s *Server) ForceRefresh(deviceID string) {
 	s.refreshMu.Unlock()
 }
 
+// RequestFactoryReset queues a one-shot reset for a device. The board consumes
+// it on its next authenticated frame request, so an offline board can safely
+// receive the request when it comes back online.
+func (s *Server) RequestFactoryReset(ctx context.Context, deviceID string) error {
+	if strings.TrimSpace(deviceID) == "" {
+		return errors.New("缺设备 id")
+	}
+	if _, err := s.st.Device(ctx, deviceID); err != nil {
+		return err
+	}
+	s.factoryResetMu.Lock()
+	if s.factoryReset == nil {
+		s.factoryReset = make(map[string]bool)
+	}
+	s.factoryReset[deviceID] = true
+	s.factoryResetMu.Unlock()
+	s.ForceRefresh(deviceID)
+	return nil
+}
+
+func (s *Server) takeFactoryReset(deviceID string) bool {
+	s.factoryResetMu.Lock()
+	defer s.factoryResetMu.Unlock()
+	if !s.factoryReset[deviceID] {
+		return false
+	}
+	delete(s.factoryReset, deviceID)
+	return true
+}
+
 func (s *Server) takeForcedRefresh(deviceID string) bool {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
@@ -113,6 +143,9 @@ func (s *Server) handleFrame(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "render", http.StatusInternalServerError)
 		return
 	}
+	// Consume the reset only after rendering succeeded, so a transient render
+	// failure leaves the request queued for the next poll.
+	factoryReset := s.takeFactoryReset(device.ID)
 	body := fr.Encoded
 	// ETag describes the content, not the one-shot force_full control bit, so
 	// a forced 200 is followed by a normal 304 instead of another full frame.
@@ -157,6 +190,11 @@ func (s *Server) handleFrame(w http.ResponseWriter, r *http.Request) {
 	// than the bitmap and must not disturb the ETag.
 	h.Set("X-Alarms", s.alarmList(ctx, now))
 	h.Set("X-Sound", s.soundPolicy(ctx))
+	if factoryReset {
+		h.Set("X-Factory-Reset", "1")
+	} else {
+		h.Set("X-Factory-Reset", "0")
+	}
 	// A test tone the settings page or the tray asked for on this device.
 	if s.takePreview(id) {
 		h.Set("X-Sound-Preview", "1")

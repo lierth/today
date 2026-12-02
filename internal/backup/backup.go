@@ -35,6 +35,7 @@ const Keep = 7
 var ScrubbedKeys = []string{
 	"auth_session_key", // an HMAC key: with it a cookie can be forged
 	"weather_api_key",  // plaintext third-party credential
+	"amap_weather_key", // plaintext third-party credential
 }
 
 // FileName is the snapshot name for a local date: today-20261119.db.

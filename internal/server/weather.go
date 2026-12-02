@@ -54,8 +54,9 @@ func (s *Server) headerWeather(ctx context.Context, r *http.Request, deviceID st
 	if err != nil {
 		return frame.Weather{}
 	}
-	key := strings.TrimSpace(st["weather_api_key"])
-	if key == "" {
+	amapKey := strings.TrimSpace(st["amap_weather_key"])
+	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	if amapKey == "" && weatherKey == "" {
 		return frame.Weather{}
 	}
 	loc := s.weatherQuery(ctx, r, deviceID)
@@ -65,7 +66,7 @@ func (s *Server) headerWeather(ctx context.Context, r *http.Request, deviceID st
 	// Stale-while-revalidate: Report answers from cache (fresh or stale) and
 	// kicks a background refresh, so a frame never waits on the network and a
 	// burst of devices asking at once produces one upstream request.
-	report, err := s.weather.Report(ctx, key, loc.Q)
+	report, err := s.weather.ReportWithFallback(ctx, amapKey, weatherKey, loc.Q)
 	if err != nil && report.City == "" {
 		s.log.Printf("server: weather: %v", err)
 		return frame.Weather{}
@@ -128,8 +129,14 @@ func (s *Server) weatherStatus(ctx context.Context) weatherStatus {
 	if err != nil {
 		return weatherStatus{}
 	}
-	key := strings.TrimSpace(st["weather_api_key"])
-	status := weatherStatus{KeySet: key != "", Masked: maskKey(key)}
+	amapKey := strings.TrimSpace(st["amap_weather_key"])
+	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	status := weatherStatus{KeySet: amapKey != "" || weatherKey != ""}
+	if amapKey != "" {
+		status.Masked = maskKey(amapKey)
+	} else {
+		status.Masked = maskKey(weatherKey)
+	}
 	lastErr, at := s.weather.LastError()
 	status.Detail = ""
 	if lastErr != nil {
@@ -140,7 +147,7 @@ func (s *Server) weatherStatus(ctx context.Context) weatherStatus {
 	loc := weather.SelectQuery("", st["weather_city"], st["weather_ip_fallback"] != "false", false, "")
 	status.Source = weather.SourceLabel(loc.Source)
 	status.Disabled = loc.Q == ""
-	if key != "" && loc.Q != "" {
+	if (amapKey != "" || weatherKey != "") && loc.Q != "" {
 		// Cache only: rendering the settings page must never wait on the
 		// network, and the frame path refreshes the cache anyway.
 		if report, ok, fresh := s.weather.Cached(loc.Q, time.Now()); ok {
@@ -162,12 +169,13 @@ func (s *Server) todayWeatherLine(ctx context.Context, r *http.Request) string {
 	if err != nil {
 		return ""
 	}
-	key := strings.TrimSpace(st["weather_api_key"])
+	amapKey := strings.TrimSpace(st["amap_weather_key"])
+	weatherKey := strings.TrimSpace(st["weather_api_key"])
 	loc := s.weatherQuery(ctx, r, "")
-	if key == "" || loc.Q == "" {
+	if (amapKey == "" && weatherKey == "") || loc.Q == "" {
 		return ""
 	}
-	report, err := s.weather.Report(ctx, key, loc.Q)
+	report, err := s.weather.ReportWithFallback(ctx, amapKey, weatherKey, loc.Q)
 	if err != nil && report.City == "" {
 		return ""
 	}
@@ -185,8 +193,9 @@ func (s *Server) WeatherLine(ctx context.Context) string {
 	if err != nil {
 		return ""
 	}
-	key := strings.TrimSpace(st["weather_api_key"])
-	if key == "" {
+	amapKey := strings.TrimSpace(st["amap_weather_key"])
+	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	if amapKey == "" && weatherKey == "" {
 		return ""
 	}
 	loc := s.weatherQuery(ctx, nil, "")

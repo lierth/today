@@ -1,4 +1,5 @@
-// Package weather fetches a one-day forecast from WeatherAPI.com.
+// Package weather fetches a one-day forecast from Amap, with WeatherAPI as a
+// fallback.
 package weather
 
 import (
@@ -31,8 +32,10 @@ func (r Report) Short() string {
 	if r.Code == 0 {
 		return ""
 	}
-	if s, ok := shortNames[r.Code]; ok {
-		return s
+	if r.Code != 0 {
+		if s, ok := shortNames[r.Code]; ok {
+			return s
+		}
 	}
 	if n := len([]rune(r.Text)); n > 0 && n <= 4 {
 		return r.Text

@@ -233,6 +233,11 @@ export const Panel = {
    */
   downloadUpdate: bind<[], void>("Panel.DownloadUpdate", () => []),
   /**
+   * FactoryResetDevice asks the board to clear its Wi-Fi, pairing credentials,
+   * cached frame and local state on the next authenticated poll.
+   */
+  factoryResetDevice: bind<[string], void>("Panel.FactoryResetDevice", (id: string) => [id]),
+  /**
    * LocalNetworkHelp opens the system pane where "Local Network" lives, the same
    * place the menu's warning item goes.
    */

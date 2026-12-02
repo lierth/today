@@ -89,6 +89,17 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParseAmapStringNumbers(t *testing.T) {
+	body := []byte(`{"status":"1","lives":[{"city":"邯郸市","weather":"多云","temperature":"12","windpower":"2","humidity":"60"}],"forecasts":[{"casts":[{"daytemp":"16","nighttemp":"4"}]}]}`)
+	r, err := parseAmap(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.City != "邯郸市" || r.Text != "多云" || r.TempC != 12 || r.MaxC != 16 || r.MinC != 4 || WindForce(r.WindKph) != 2 {
+		t.Fatalf("unexpected amap report: %+v", r)
+	}
+}
+
 func TestParseRejectsIncomplete(t *testing.T) {
 	for _, body := range []string{
 		`{`,

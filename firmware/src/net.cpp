@@ -178,8 +178,8 @@ FetchResult FetchFrame(const storage::Config& cfg, const String& etag, bool forc
   static const char* kHeaders[] = {"X-Frame-Seq",   "X-Server-Now", "X-UTC-Offset",
                                    "X-Night",       "X-Refresh",    "ETag",
                                    "X-Firmware-Version", "X-Alarms", "X-Sound",
-                                   "X-Sound-Preview"};
-  http.collectHeaders(kHeaders, 10);
+                                   "X-Sound-Preview", "X-Factory-Reset"};
+  http.collectHeaders(kHeaders, 11);
 
   const int code = http.GET();
   res.status = code;
@@ -193,6 +193,7 @@ FetchResult FetchFrame(const storage::Config& cfg, const String& etag, bool forc
   res.alarms = http.header("X-Alarms");
   res.sound = http.header("X-Sound");
   res.soundPreview = http.header("X-Sound-Preview") == "1";
+  res.factoryReset = http.header("X-Factory-Reset") == "1";
 
   if (code == HTTP_CODE_NOT_MODIFIED) {
     res.etag = etag;

@@ -104,10 +104,12 @@ type Server struct {
 	outbound *http.Client
 	preview  previewSet
 
-	refreshMu   sync.Mutex
-	refreshAll  bool
-	refreshDone map[string]bool
-	refreshOne  map[string]bool // one-off per device, set by ForceRefresh
+	refreshMu      sync.Mutex
+	refreshAll     bool
+	refreshDone    map[string]bool
+	refreshOne     map[string]bool // one-off per device, set by ForceRefresh
+	factoryResetMu sync.Mutex
+	factoryReset   map[string]bool
 
 	carryMu   sync.Mutex
 	lastCarry string // local date the auto-carry last ran
@@ -135,13 +137,14 @@ func New(st *store.Store, cfg Config) (*Server, error) {
 		cfg.Logger = log.Default()
 	}
 	s := &Server{
-		st:          st,
-		cfg:         cfg,
-		refreshAll:  true,
-		refreshDone: map[string]bool{},
-		log:         cfg.Logger,
-		mux:         http.NewServeMux(),
-		weather:     weather.New(),
+		st:           st,
+		cfg:          cfg,
+		refreshAll:   true,
+		refreshDone:  map[string]bool{},
+		factoryReset: map[string]bool{},
+		log:          cfg.Logger,
+		mux:          http.NewServeMux(),
+		weather:      weather.New(),
 		// Outbound HTTP (WeatherAPI now, the update feed later) goes through
 		// the configured proxy; loopback and LAN traffic never does.
 		outbound:   newOutboundClient(st, cfg.Logger),

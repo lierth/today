@@ -640,8 +640,14 @@ func (svc *Service) WeatherStatus(ctx context.Context) weatherStatus {
 	if err != nil {
 		return weatherStatus{}
 	}
-	key := strings.TrimSpace(st["weather_api_key"])
-	status := weatherStatus{KeySet: key != "", Masked: maskKey(key)}
+	amapKey := strings.TrimSpace(st["amap_weather_key"])
+	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	status := weatherStatus{KeySet: amapKey != "" || weatherKey != ""}
+	if amapKey != "" {
+		status.Masked = maskKey(amapKey)
+	} else {
+		status.Masked = maskKey(weatherKey)
+	}
 	if svc.weather != nil {
 		lastErr, _ := svc.weather.LastError()
 		if lastErr != nil {
@@ -652,7 +658,7 @@ func (svc *Service) WeatherStatus(ctx context.Context) weatherStatus {
 	loc := weather.SelectQuery("", st["weather_city"], st["weather_ip_fallback"] != "false", false, "")
 	status.Source = weather.SourceLabel(loc.Source)
 	status.Disabled = loc.Q == ""
-	if key != "" && loc.Q != "" && svc.weather != nil {
+	if (amapKey != "" || weatherKey != "") && loc.Q != "" && svc.weather != nil {
 		// Cache only: rendering the page must never wait on the network.
 		if report, ok, fresh := svc.weather.Cached(loc.Q, svc.clock()); ok {
 			status.City = report.City
@@ -673,12 +679,13 @@ func (svc *Service) WeatherLine(ctx context.Context, hint Hint) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	key := strings.TrimSpace(st["weather_api_key"])
+	amapKey := strings.TrimSpace(st["amap_weather_key"])
+	weatherKey := strings.TrimSpace(st["weather_api_key"])
 	loc := svc.weatherQuery(ctx, hint, "")
-	if key == "" || loc.Q == "" || svc.weather == nil {
+	if (amapKey == "" && weatherKey == "") || loc.Q == "" || svc.weather == nil {
 		return "", nil
 	}
-	report, err := svc.weather.Report(ctx, key, loc.Q)
+	report, err := svc.weather.ReportWithFallback(ctx, amapKey, weatherKey, loc.Q)
 	if err != nil && report.City == "" {
 		return "", nil
 	}
@@ -696,8 +703,9 @@ func (svc *Service) WeatherLineCached(ctx context.Context) string {
 	if err != nil || svc.weather == nil {
 		return ""
 	}
-	key := strings.TrimSpace(st["weather_api_key"])
-	if key == "" {
+	amapKey := strings.TrimSpace(st["amap_weather_key"])
+	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	if amapKey == "" && weatherKey == "" {
 		return ""
 	}
 	loc := svc.weatherQuery(ctx, Hint{}, "")
@@ -744,8 +752,9 @@ func (svc *Service) HeaderWeather(ctx context.Context, deviceID string, hint Hin
 	if err != nil || svc.weather == nil {
 		return frame.Weather{}
 	}
-	key := strings.TrimSpace(st["weather_api_key"])
-	if key == "" {
+	amapKey := strings.TrimSpace(st["amap_weather_key"])
+	weatherKey := strings.TrimSpace(st["weather_api_key"])
+	if amapKey == "" && weatherKey == "" {
 		return frame.Weather{}
 	}
 	loc := svc.weatherQuery(ctx, hint, deviceID)
@@ -754,7 +763,7 @@ func (svc *Service) HeaderWeather(ctx context.Context, deviceID string, hint Hin
 	}
 	// Stale-while-revalidate: Report answers from cache and kicks a refresh,
 	// so a frame never waits on the network.
-	report, err := svc.weather.Report(ctx, key, loc.Q)
+	report, err := svc.weather.ReportWithFallback(ctx, amapKey, weatherKey, loc.Q)
 	if err != nil && report.City == "" {
 		svc.log.Printf("server: weather: %v", err)
 		return frame.Weather{}
