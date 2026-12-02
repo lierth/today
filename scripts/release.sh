@@ -44,7 +44,9 @@ LDFLAGS="-X today/internal/release.PublicKey=${PUBLIC_KEY}"
 LDFLAGS="$LDFLAGS -X today/internal/release.VersionNumber=${VER}"
 LDFLAGS="$LDFLAGS -X today/internal/host.Version=${VER}"
 LDFLAGS="$LDFLAGS -X main.version=${VER}"
-if [ -n "$REPO" ] && [ -n "$PUBLIC_KEY" ]; then
+# The repository is needed for read-only update checks too. The public key is
+# checked separately when a downloaded update is verified.
+if [ -n "$REPO" ]; then
   LDFLAGS="$LDFLAGS -X today/internal/host.ReleaseRepo=${REPO}"
 fi
 

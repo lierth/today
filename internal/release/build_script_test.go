@@ -62,3 +62,17 @@ func TestBuildScriptRetriesTransientDMGCreation(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildScriptEmbedsUpdateRepositoryWithoutSigningKey(t *testing.T) {
+	source, err := os.ReadFile("../../scripts/release.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(source)
+	if !strings.Contains(text, `if [ -n "$REPO" ]; then`) {
+		t.Fatal("release script does not embed the repository for unsigned update checks")
+	}
+	if strings.Contains(text, `if [ -n "$REPO" ] && [ -n "$PUBLIC_KEY" ]; then`) {
+		t.Fatal("repository embedding is still tied to the signing key")
+	}
+}
