@@ -11,7 +11,12 @@ const { revoke, discover, pair, factoryReset } = vi.hoisted(() => ({
   factoryReset: vi.fn(),
 }));
 vi.mock('../../mygo', () => ({
-  Panel: { revokeDevice: revoke, discoverBoards: discover, pairBoard: pair, factoryResetDevice: factoryReset },
+  Panel: {
+    revokeDevice: revoke,
+    discoverBoards: discover,
+    pairBoard: pair,
+    factoryResetDevice: factoryReset,
+  },
 }));
 vi.mock('../../lib/theme', async () => {
   const { writable } = await import('svelte/store');
