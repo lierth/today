@@ -297,17 +297,21 @@ func (svc *Service) History(ctx context.Context) (HistoryView, error) {
 }
 
 // Search finds items by text, grouped by the day they belong to.
-func (svc *Service) Search(ctx context.Context, query string, limit int) ([]Group, error) {
+func (svc *Service) Search(ctx context.Context, filter store.SearchFilter) ([]Group, bool, error) {
 	loc, err := svc.Location(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if limit <= 0 {
-		limit = 100
-	}
-	items, err := svc.st.Search(ctx, strings.TrimSpace(query), limit)
+	// A series can extend into next year. Put nearby dates first, before paging.
+	filter.Today = svc.clock().In(loc).Format(store.DateLayout)
+	const pageSize = 100
+	items, err := svc.st.Search(ctx, filter, pageSize+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	more := len(items) > pageSize
+	if more {
+		items = items[:pageSize]
 	}
 	var groups []Group
 	index := map[string]int{}
@@ -320,7 +324,7 @@ func (svc *Service) Search(ctx context.Context, query string, limit int) ([]Grou
 		}
 		groups[i].Items = append(groups[i].Items, it)
 	}
-	return groups, nil
+	return groups, more, nil
 }
 
 // AllItems lists every live row, newest first, for the management page.
@@ -454,15 +458,6 @@ func (svc *Service) PatchItem(ctx context.Context, id string, p store.Patch) (st
 		svc.refreshAllDevices()
 	}
 	return item, nil
-}
-
-// PriorStatus is the status a patch replaced, for the undo toast.
-func (svc *Service) PriorStatus(ctx context.Context, id string) string {
-	it, err := svc.st.Item(ctx, id)
-	if err != nil {
-		return ""
-	}
-	return it.Status
 }
 
 // SetStatus ticks or unticks a row and repaints the boards.

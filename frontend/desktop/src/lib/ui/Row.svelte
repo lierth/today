@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  /** One row of a list card: 40 px tall, label left, control right. */
+  /** One row of a list card: label left, control right. */
   interface Props {
     label?: string;
     hint?: string;
@@ -40,7 +40,7 @@
     align-items: center;
     gap: 10px;
     min-height: var(--row, 40px);
-    padding: 10px 14px;
+    padding: 7px 12px 7px 14px;
     border: 0;
     border-top: 1px solid var(--line-2);
     background: transparent;
@@ -58,9 +58,6 @@
   .row:first-child {
     border-top: 0;
   }
-  :global(:root[data-window='settings']) .row {
-    padding: 8px 12px;
-  }
   .text {
     display: flex;
     flex-direction: column;
@@ -73,7 +70,8 @@
     align-items: baseline;
     gap: 6px;
     min-width: 0;
-    font-size: 12.5px;
+    font-size: var(--size-body);
+    letter-spacing: -0.005em;
     font-weight: 500;
   }
   .hint {
@@ -88,5 +86,6 @@
   }
   .stacked .hint {
     white-space: normal;
+    overflow-wrap: anywhere;
   }
 </style>

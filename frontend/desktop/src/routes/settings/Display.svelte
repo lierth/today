@@ -3,7 +3,7 @@
   import Row from '../../lib/ui/Row.svelte';
   import Toggle from '../../lib/ui/Toggle.svelte';
   import type { SettingsView } from '../../mygo';
-  import { setTheme } from '../../lib/theme';
+  import { setTheme, theme } from '../../lib/theme';
 
   interface Props {
     data: SettingsView;
@@ -53,10 +53,10 @@
         </div>
       </Row>
     {/if}
-    <Row label="主题" hint="跟随系统、浅色或深色">
+    <Row label="主题">
       <select
         aria-label="主题"
-        value={s['theme'] || 'system'}
+        value={$theme}
         onchange={(e) => void chooseTheme(e.currentTarget.value)}
       >
         <option value="system">跟随系统</option>
@@ -118,31 +118,6 @@
 </div>
 
 <style>
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  select {
-    height: var(--ctl);
-    padding: 0 6px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12px;
-  }
-  input[type='time'] {
-    height: var(--ctl);
-    padding: 0 4px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12px;
-  }
   .pair {
     display: flex;
     align-items: center;
@@ -167,14 +142,5 @@
     font-variant-numeric: tabular-nums;
     width: 22px;
     text-align: right;
-  }
-  .error {
-    margin: 0;
-    padding: 7px 10px;
-    border-radius: 8px;
-    background: var(--error-soft, var(--pill));
-    color: var(--error);
-    font-size: 11.5px;
-    user-select: text;
   }
 </style>

@@ -5,10 +5,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Item } from '@today/shared';
 import { ItemDrawer } from './ItemDrawer';
 
-const { mutate, mutateAsync } = vi.hoisted(() => ({ mutate: vi.fn(), mutateAsync: vi.fn() }));
+const { mutateAsync } = vi.hoisted(() => ({ mutateAsync: vi.fn() }));
+vi.mock('@/lib/api', () => ({
+  api: {
+    day: async () => ({ key: '2026-11-24' }),
+    categories: async () => [],
+    item: async () => ({ rrule: 'FREQ=WEEKLY' }),
+  },
+}));
 vi.mock('@/lib/queries', () => ({
-  keys: { item: (id: string) => ['item', id] },
-  usePatchItem: () => ({ mutate, mutateAsync }),
+  keys: { day: ['day'], item: (id: string) => ['item', id] },
+  usePatchItem: () => ({ mutateAsync }),
   useDeleteItem: () => ({ mutate: vi.fn() }),
 }));
 
@@ -27,7 +34,6 @@ const ITEM: Item = {
 
 describe('ItemDrawer', () => {
   beforeEach(() => {
-    mutate.mockReset();
     mutateAsync.mockReset().mockResolvedValue({});
   });
   it('keeps a note draft when the title autosave returns', async () => {
@@ -55,6 +61,32 @@ describe('ItemDrawer', () => {
     });
   });
 
+  it('saves this occurrence before opening the series, and stays put on failure', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    client.setQueryData(['item', ITEM.id], { ...ITEM, series_id: 'weekly' });
+    const onClose = vi.fn();
+    render(
+      <QueryClientProvider client={client}>
+        <ItemDrawer id={ITEM.id} onClose={onClose} />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    expect(screen.queryByLabelText('重复')).toBeNull();
+    expect(screen.queryByLabelText('选择日期')).toBeNull();
+    const open = screen.getByRole('button', { name: '编辑整组' });
+    await user.type(screen.getByLabelText('备注'), '（单次）');
+    mutateAsync.mockRejectedValueOnce(new Error('网络连接中断'));
+    await user.click(open);
+    expect((await screen.findByRole('alert')).textContent).toBe('网络连接中断');
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(open);
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith('weekly'));
+    expect(mutateAsync).toHaveBeenLastCalledWith({
+      id: ITEM.id,
+      patch: { description: '原备注（单次）' },
+    });
+  });
+
   it('keeps the drawer and draft open when saving fails', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
     client.setQueryData(['item', ITEM.id], ITEM);
@@ -71,7 +103,11 @@ describe('ItemDrawer', () => {
     mutateAsync.mockRejectedValueOnce(new Error('网络连接中断'));
     await user.click(screen.getByRole('button', { name: '完成' }));
     await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+    expect((await screen.findByRole('alert')).textContent).toBe('网络连接中断');
     expect(onClose).not.toHaveBeenCalled();
     expect((note as HTMLTextAreaElement).value).toBe('断网也要保留');
+    expect(mutateAsync).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: '完成' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 });

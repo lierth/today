@@ -187,9 +187,9 @@ func TestAPIV2PatchHandsBackItsOwnUndo(t *testing.T) {
 		t.Fatal("the undo did not clear the pin")
 	}
 
-	// The same for a date move: date and clock come back together, because a
-	// date without its clock would silently clear the time.
+	// A move keeps the clock and the undo restores both fields.
 	var moved struct {
+		Item store.Item
 		Undo struct {
 			Body map[string]any `json:"body"`
 		} `json:"undo"`
@@ -197,6 +197,23 @@ func TestAPIV2PatchHandsBackItsOwnUndo(t *testing.T) {
 	e.apiJSON("PATCH", "/api/v2/items/"+created.ID, map[string]any{"date": "2026-11-21"}, &moved)
 	if moved.Undo.Body["date"] != "2026-11-20" || moved.Undo.Body["time"] != "10:30" {
 		t.Fatalf("undo body = %+v, want date 2026-11-20 time 10:30", moved.Undo.Body)
+	}
+	if moved.Item.StartsAt == nil || moved.Item.AllDay || moved.Item.StartsAt.Format("2006-01-02 15:04") != "2026-11-21 10:30" {
+		t.Fatalf("date change lost the start time: %+v", moved.Item)
+	}
+	path := "/api/v2/items/" + created.ID
+	e.apiJSON("PATCH", path, moved.Undo.Body, &moved)
+	if moved.Item.StartsAt == nil || moved.Item.StartsAt.Format("2006-01-02 15:04") != "2026-11-20 10:30" {
+		t.Fatalf("undo changed the clock: %+v", moved.Item)
+	}
+	var cleared struct{ Item store.Item }
+	e.apiJSON("PATCH", path, map[string]string{"time": ""}, &cleared)
+	if !cleared.Item.AllDay || cleared.Item.StartsAt != nil || cleared.Item.DateLocal != "2026-11-20" {
+		t.Fatalf("clear time: %+v", cleared.Item)
+	}
+	e.apiJSON("PATCH", path, map[string]string{"time": "09:00"}, &cleared)
+	if cleared.Item.AllDay || cleared.Item.StartsAt == nil || cleared.Item.StartsAt.Format("2006-01-02 15:04") != "2026-11-20 09:00" {
+		t.Fatalf("set time: %+v", cleared.Item)
 	}
 }
 

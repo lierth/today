@@ -45,7 +45,7 @@ export function Toggle({
         )}
       >
         <span
-          className="absolute top-[2px] size-4 rounded-full bg-[var(--card)] shadow-sm transition-transform"
+          className="absolute top-[2px] size-4 rounded-full bg-[var(--card)] shadow-(--shadow-knob) motion-safe:transition-transform"
           style={{ left: 2, transform: `translateX(${checked ? 14 : 0}px)` }}
         />
       </button>

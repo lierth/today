@@ -48,7 +48,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             <DialogDescription id="confirm-description">{question?.description}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="secondary" autoFocus onClick={() => finish(false)}>
+            <Button variant="secondary" onClick={() => finish(false)}>
               取消
             </Button>
             <Button

@@ -27,11 +27,20 @@
   --sel: #ecebfb;
 
   --success: #189a58;
-  --success-soft: #e6f5ec;
+  --success-soft: #e4f6ec;
   --error: #d64545;
-  --error-soft: #fdecec;
+  --error-soft: #fbe9e9;
   --warning: #b45309;
-  --warning-soft: #fdf3e5;
+  --warning-soft: #fbf0df;
+
+  --font-ui:
+    -apple-system, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', system-ui,
+    sans-serif;
+  --size-label: 11px;
+  --size-meta: 11.5px;
+  --size-control: 12.5px;
+  --size-body: 13px;
+  --size-heading: 20px;
 
   --radius-sm: 4px;
   --radius: 7px;
@@ -39,16 +48,23 @@
   --radius-lg: 11px;
   --radius-xl: 12px;
   --radius-2xl: 14px;
-  --radius-control: 7px;
+  --radius-control: 6px;
   --radius-option: 4px;
   --radius-surface: 12px;
   --radius-floating: 11px;
   --radius-dialog: 14px;
 
   --shadow-hairline: 0 0 0 1px rgba(0, 0, 0, 0.04);
-  --shadow-popover: 0 12px 32px rgba(20, 20, 30, 0.16), 0 2px 6px rgba(20, 20, 30, 0.08);
-  /* Floating surfaces are opaque so content underneath cannot bleed through. */
-  --popover-bg: var(--card);
+  --shadow-knob: 0 1px 2px rgb(0 0 0 / 22%), 0 0 0 0.5px rgb(0 0 0 / 10%);
+  --shadow-button: 0 1px 1px rgba(0, 0, 0, 0.04);
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.32);
+  --shadow-popover:
+    0 12px 32px rgba(20, 20, 30, 0.16), 0 2px 6px rgba(20, 20, 30, 0.08),
+    0 0 0 0.5px rgba(20, 20, 30, 0.12);
+  --thumb: var(--card);
+  --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  --overlay: rgba(16, 16, 24, 0.28);
+  --popover-bg: rgba(255, 255, 255, 0.94);
   --popover-blur: blur(24px);
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -78,16 +94,20 @@
   --sel: #33345a;
 
   --success: #6fd99b;
-  --success-soft: #1d2f26;
+  --success-soft: #1e3a2b;
   --error: #f28b82;
-  --error-soft: #352325;
+  --error-soft: #45272a;
   --warning: #f2b544;
-  --warning-soft: #33291a;
+  --warning-soft: #3f3220;
 
   --shadow-hairline: 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
-  --popover-bg: var(--card);
-  --popover-blur: blur(24px);
+  --shadow-popover:
+    0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35),
+    0 0 0 0.5px rgba(255, 255, 255, 0.15);
+  --thumb: rgba(255, 255, 255, 0.15);
+  --shadow-thumb: inset 0 0.5px rgba(255, 255, 255, 0.14);
+  --overlay: rgba(8, 8, 14, 0.54);
+  --popover-bg: rgba(42, 42, 48, 0.96);
 }
 
 @media (prefers-reduced-motion: reduce) {

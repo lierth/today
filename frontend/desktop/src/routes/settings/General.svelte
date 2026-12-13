@@ -139,11 +139,6 @@
 </div>
 
 <style>
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
   .weather-key {
     display: flex;
     align-items: center;
@@ -152,15 +147,7 @@
   }
   input,
   select {
-    height: var(--ctl);
-    max-width: 180px;
-    padding: 0 6px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12px;
+    max-width: 200px;
   }
   .weather-key input {
     flex: 1;
@@ -184,20 +171,5 @@
   .weather-link:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-  }
-  input:focus,
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
-  }
-  .error {
-    margin: 0;
-    padding: 7px 10px;
-    border-radius: 8px;
-    background: var(--error-soft, var(--pill));
-    color: var(--error);
-    font-size: 11.5px;
-    user-select: text;
   }
 </style>

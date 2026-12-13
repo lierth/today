@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The settings window: compact navigation beside grouped controls.
+   * The settings window: compact navigation above grouped controls.
    * The tab lives in the URL (?tab=devices) so the panel's
    * "添加一台设备" and "设置 → 数据" land in the right place.
    */
@@ -57,7 +57,7 @@
   let saving = $state(0);
   let keyboardNavigation = $state(false);
   let noticeTimer: ReturnType<typeof setTimeout>;
-  const selected = $derived(tabs.find((t) => t.id === tab)!);
+  let body: HTMLDivElement;
   const live = isMyGo();
 
   async function load() {
@@ -90,6 +90,7 @@
 
   function chooseTab(id: string) {
     tab = id;
+    body.scrollTop = 0;
     history.replaceState(null, '', `?tab=${id}`);
   }
 
@@ -150,12 +151,12 @@
 />
 
 <div class="window" class:keyboard={keyboardNavigation}>
-  <aside>
+  <header>
     <div
       class="tabs"
       role="tablist"
       aria-label="设置分组"
-      aria-orientation="vertical"
+      aria-orientation="horizontal"
       tabindex="-1"
       onkeydown={onTabKey}
     >
@@ -176,33 +177,32 @@
         </button>
       {/each}
     </div>
-    <span class="local">Today {data?.version ?? ''}</span>
-  </aside>
-
-  <section class="content">
-    <header>
-      <h1>{selected.label}</h1>
-      <span class="note" aria-live="polite">{saving ? '正在保存…' : note}</span>
-    </header>
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <div class="body" role="tabpanel" id="settings-content" aria-labelledby={`tab-${tab}`}>
-      {#if !data}
-        <div class="loading">
-          <p>{error ? '设置暂时无法读取。' : '正在读取设置…'}</p>
-          <button type="button" onclick={load}>重新读取</button>
-        </div>
-      {:else}
-        <fieldset disabled={saving > 0} aria-busy={saving > 0}>
-          {#if tab === 'general'}<General {data} {save} />
-          {:else if tab === 'devices'}<Devices {data} reload={load} />
-          {:else if tab === 'display'}<Display {data} {save} />
-          {:else if tab === 'network'}<Network {data} {save} />
-          {:else if tab === 'data'}<Data {data} reload={load} />
-          {:else}<About {data} {save} reload={load} />{/if}
-        </fieldset>
-      {/if}
-    </div>
-  </section>
+    <span class="note" aria-live="polite">{saving ? '正在保存…' : note}</span>
+  </header>
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  <div
+    class="body"
+    bind:this={body}
+    role="tabpanel"
+    id="settings-content"
+    aria-labelledby={`tab-${tab}`}
+  >
+    {#if !data}
+      <div class="loading">
+        <p>{error ? '设置暂时无法读取。' : '正在读取设置…'}</p>
+        {#if error}<button class="btn" type="button" onclick={load}>重新读取</button>{/if}
+      </div>
+    {:else}
+      <fieldset disabled={saving > 0} aria-busy={saving > 0}>
+        {#if tab === 'general'}<General {data} {save} />
+        {:else if tab === 'devices'}<Devices {data} reload={load} />
+        {:else if tab === 'display'}<Display {data} {save} />
+        {:else if tab === 'network'}<Network {data} {save} />
+        {:else if tab === 'data'}<Data {data} reload={load} />
+        {:else}<About {data} {save} reload={load} />{/if}
+      </fieldset>
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -211,96 +211,62 @@
   }
   .window {
     display: flex;
+    flex-direction: column;
     height: 100vh;
     overflow: hidden;
   }
-  aside,
-  .content {
+  header {
     --app-region: drag;
-  }
-  .tabs,
-  .body,
-  .error {
-    --app-region: no-drag;
-  }
-  aside {
-    display: flex;
-    flex-direction: column;
-    flex: 0 0 148px;
-    padding: calc(var(--mygo-titlebar-height, 28px) + 8px) 10px 12px;
-    border-right: 1px solid var(--line);
-    background: color-mix(in oklab, var(--bg) 80%, transparent);
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: max(54px, var(--mygo-titlebar-height, 28px));
+    user-select: none;
   }
   .tabs {
+    --app-region: no-drag;
     display: flex;
-    flex-direction: column;
     gap: 3px;
   }
   .tabs button {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 9px;
-    width: 100%;
-    height: 32px;
-    padding: 0 9px;
+    height: 24px;
+    padding: 0 10px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--ctl-fg);
     font: inherit;
-    font-size: 12px;
-    text-align: left;
-    cursor: default;
+    font-size: var(--size-control);
+    transition:
+      color var(--dur-color) var(--ease),
+      background var(--dur-seg) var(--ease);
   }
   .tabs button:hover {
     color: var(--fg);
-    background: var(--pill);
   }
   .tabs button.on {
-    background: var(--sel);
+    background: var(--thumb);
+    box-shadow: var(--shadow-thumb);
     color: var(--fg);
     font-weight: 500;
   }
   .nav-mark {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     flex: none;
     fill: none;
     stroke: currentcolor;
-    stroke-width: 1.6;
+    stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .local {
-    margin-top: auto;
-    padding: 20px 8px 0;
-    font-size: 10px;
-    color: var(--muted);
-  }
-  .content {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-    padding-top: 20px;
-  }
-  header {
-    user-select: none;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    min-height: 28px;
-    padding: 0 20px 12px;
-  }
-  h1 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-  }
   .note {
-    font-size: 11px;
+    position: absolute;
+    right: 20px;
+    font-size: var(--size-meta);
     color: var(--ctl-fg);
     white-space: nowrap;
   }
@@ -308,35 +274,23 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 0 20px 20px;
+    padding: 2px 20px 20px;
   }
   fieldset {
     min-width: 0;
-    margin: 0;
+    margin: 0 auto;
     padding: 0;
     border: 0;
-    max-width: 760px;
+    max-width: 720px;
   }
-  .error {
-    margin: 0 20px 10px;
-    padding: 9px 12px;
-    border: 1px solid var(--error);
-    border-radius: 8px;
-    background: var(--error-soft);
-    color: var(--error);
-    font-size: 12px;
+  .window > .error {
+    width: min(calc(100% - 40px), 720px);
+    margin: 0 auto 10px;
   }
   .loading {
     padding: 24px 0;
     color: var(--muted);
-    font-size: 12px;
-  }
-  .loading button {
-    padding: 6px 10px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
+    font-size: var(--size-control);
+    text-align: center;
   }
 </style>

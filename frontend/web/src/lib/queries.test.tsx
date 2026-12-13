@@ -80,10 +80,34 @@ describe('useToggleDone', () => {
     await waitFor(() => {
       const now = client.getQueryData<TodayPayload>(['today']);
       expect(now?.items?.[0]?.status).toBe('done');
+      expect(now?.done).toBe(1);
     });
 
     finish({ item: { ...ITEM, status: 'done' } });
     await waitFor(() => expect(result.current.isPending).toBe(false));
+  });
+
+  it('rolls back only the failed tick when a second row was completed', async () => {
+    const { client, wrapper } = setup();
+    const other = { ...ITEM, id: 'b2' };
+    client.setQueryData(['today'], { ...DAY, total: 2, items: [ITEM, other] });
+    let fail!: (err: Error) => void;
+    patch.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    patch.mockResolvedValueOnce({ item: { ...other, status: 'done' } });
+    const { result } = renderHook(() => useToggleDone(), { wrapper });
+    const first = result.current.mutateAsync({ item: ITEM, done: true });
+    await waitFor(() => expect(patch).toHaveBeenCalledOnce());
+    await result.current.mutateAsync({ item: other, done: true });
+    fail(new Error('保存失败'));
+    await expect(first).rejects.toThrow('保存失败');
+    const day = client.getQueryData<TodayPayload>(['today']);
+    expect(day?.items?.map((item) => item.status)).toEqual(['open', 'done']);
+    expect(day?.done).toBe(1);
   });
 
   it('puts the row back when the write fails', async () => {
@@ -95,7 +119,9 @@ describe('useToggleDone', () => {
 
     await waitFor(() => {
       const now = client.getQueryData<TodayPayload>(['today']);
+      expect(result.current.isError).toBe(true);
       expect(now?.items?.[0]?.status).toBe('open');
+      expect(now?.done).toBe(0);
     });
   });
 });

@@ -20,29 +20,33 @@ const loginPageHead = `<!doctype html>
 <link rel="icon" href="/favicon-dark.png" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
-  :root { --bg:#f4f4f6; --card:#fff; --line:#e3e3e8; --fg:#1c1c21; --muted:#85858d;
-          --accent:#4f46e5; --error:#d64545; }
+  :root { color-scheme:light; --bg:#f4f4f6; --card:#fff; --line:#e3e3e8; --fg:#1c1c21; --ctl-fg:#63636b;
+          --accent:#4f46e5; --accent-fg:#fff; --accent-soft:#eeedfd; --error:#d64545; --error-soft:#fbe9e9; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#1a1a1e; --card:#232327; --line:#333339; --fg:#ededf1; --muted:#8b8b94;
-            --accent:#a5b4fc; --error:#f28b82; }
+    :root { color-scheme:dark; --bg:#1a1a1e; --card:#232327; --line:#333339; --fg:#ededf1; --ctl-fg:#a1a1aa;
+            --accent:#a5b4fc; --accent-fg:#14142a; --accent-soft:#2b2c47; --error:#f28b82; --error-soft:#45272a; }
   }
-  * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px;
-         background:var(--bg); color:var(--fg);
-         font:13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-              "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-  form { width:100%; max-width:300px; padding:22px; border:1px solid var(--line);
-         border-radius:14px; background:var(--card); box-shadow:0 1px 2px rgb(20 20 30 / 6%); }
-  .mark { display:block; width:24px; height:24px; margin:0 0 10px; }
-  h1 { margin:0 0 4px; font-size:17px; font-weight:600; letter-spacing:-0.01em; }
-  p  { margin:0 0 16px; color:var(--muted); }
-  .error { margin:0 0 12px; color:var(--error); }
-  input { width:100%; height:32px; padding:0 10px; font:inherit; color:inherit;
-          background:var(--bg); border:1px solid var(--line); border-radius:7px; }
-  input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-  button { width:100%; height:32px; margin-top:10px; font:inherit; font-weight:560;
-           color:var(--bg); background:var(--fg); border:0; border-radius:7px; cursor:pointer; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:16px;
+         background:var(--bg); color:var(--fg); -webkit-font-smoothing:antialiased;
+         font:13px/1.4 -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif; }
+  form { width:100%; max-width:320px; padding:20px; border:1px solid var(--line);
+         border-radius:12px; background:var(--card); }
+  .mark { display:block; }
+  h1 { display:flex; gap:6px; align-items:center; margin:0 0 16px; font-size:13px;
+       font-weight:600; letter-spacing:.01em; user-select:none; }
+  .error { margin:0 0 12px; background:var(--error-soft); padding:8px; border-radius:6px;
+           font-size:12px; overflow-wrap:anywhere; }
+  .error::before { content:"×"; color:var(--error); font-weight:600; margin-right:6px; }
+  label { display:block; margin-bottom:6px; color:var(--ctl-fg); font-size:12.5px; user-select:none; }
+  input, button { width:100%; height:28px; border-radius:6px; font:inherit; }
+  input { padding:0 10px; color:inherit; background:var(--card); border:1px solid var(--line); }
+  input:focus { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); outline:none; }
+  button { margin-top:12px; font-weight:500; color:var(--accent-fg); background:var(--accent); border:0;
+           cursor:default; user-select:none; }
   button:hover { filter:brightness(1.08); }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  @media (pointer:coarse), (max-width:767px) { input, button { height:40px; } input { font-size:16px; } }
 </style>
 </head>
 <body>
@@ -52,23 +56,20 @@ const loginPageTail = `</body>
 </html>
 `
 
-// loginPage renders the form. `status` and `message` come from the POST
-// handler, so a wrong password answers on the same page instead of bouncing
-// through a redirect (the browser would forget the message).
-func loginPage(status int, message string) string {
+// Render failed attempts on the same page so a redirect cannot lose the message.
+func loginPage(message string) string {
 	note := ""
 	if message != "" {
 		note = `<p class="error" role="alert">` + html.EscapeString(message) + `</p>`
 	}
-	_ = status
 	return loginPageHead + `<form method="post" action="/login">
-  <picture><source srcset="/favicon-dark.png" media="(prefers-color-scheme: dark)">
+  <h1><picture><source srcset="/favicon-dark.png" media="(prefers-color-scheme: dark)">
     <img class="mark" src="/favicon-light.png" width="24" height="24" alt=""></picture>
-  <h1>今天</h1>
-  <p>输入口令，查看并管理今天。</p>
-  ` + note + `<input type="password" name="password" placeholder="口令" autofocus required
+    today</h1>
+  ` + note + `<label for="password">登录口令</label>
+  <input id="password" type="password" name="password" autofocus required
          autocomplete="current-password">
-  <button type="submit">进入</button>
+  <button type="submit">登录</button>
 </form>
 ` + loginPageTail
 }
@@ -77,5 +78,5 @@ func (s *Server) renderLogin(w http.ResponseWriter, status int, message string) 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_, _ = w.Write([]byte(loginPage(status, message)))
+	_, _ = w.Write([]byte(loginPage(message)))
 }

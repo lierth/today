@@ -143,14 +143,16 @@
   <Card>
     <div class="discovery-head">
       <h2>附近的显示屏</h2>
-      <button type="button" class="plain" disabled={scanning} onclick={discover}>
+      <button type="button" class="btn plain" disabled={scanning} onclick={discover}>
         {scanning ? '搜索中…' : '刷新'}
       </button>
     </div>
     {#each available as board (board.id)}
       <div class="nearby">
         <span class="name">{board.name}</span>
-        {#if board.pairable}<button type="button" onclick={() => choose(board)}>连接</button>
+        {#if board.pairable}<button class="btn" type="button" onclick={() => choose(board)}>
+            连接
+          </button>
         {:else}<span class="state">已配对 · BOOT 3 秒重新配对</span>{/if}
       </div>
       {#if selected?.id === board.id}
@@ -174,10 +176,10 @@
             名称 <input bind:value={pairName} maxlength="40" placeholder={board.name} />
           </label>
           <div class="form-actions">
-            <button type="submit" disabled={!/^[0-9]{6}$/.test(pairCode)}>
+            <button class="btn primary" type="submit" disabled={!/^[0-9]{6}$/.test(pairCode)}>
               {busy ? '正在配对…' : '配对'}
             </button>
-            <button type="button" class="plain" onclick={() => (selected = null)}>取消</button>
+            <button type="button" class="btn plain" onclick={() => (selected = null)}>取消</button>
           </div>
         </form>
       {/if}
@@ -207,17 +209,23 @@
             {#if device.city}<span>天气 {device.city}</span>{/if}
           </div>
           <div class="actions">
-            <button type="button" onclick={() => run(() => Panel.refreshDevice(device.id))}>
+            <button
+              class="btn"
+              type="button"
+              onclick={() => run(() => Panel.refreshDevice(device.id))}
+            >
               立即刷新
             </button>
-            <button type="button" onclick={() => audition(device.id)}>
+            <button class="btn" type="button" onclick={() => audition(device.id)}>
               {soundSent === device.id ? '已发送' : '试听提示音'}
             </button>
-            <button type="button" onclick={() => frame(device.id)}>
+            <button class="btn" type="button" onclick={() => frame(device.id)}>
               {previewOf === device.id ? '收起预览' : '布局预览'}
             </button>
-            <button type="button" class="danger" onclick={() => revoke(device)}>取消配对</button>
-            <button type="button" class="danger" onclick={() => factoryReset(device)}>
+            <button type="button" class="btn danger" onclick={() => revoke(device)}>
+              取消配对
+            </button>
+            <button type="button" class="btn danger" onclick={() => factoryReset(device)}>
               恢复出厂设置
             </button>
           </div>
@@ -235,9 +243,6 @@
     padding: 0;
     border: 0;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
   }
   .discovery-head,
   .nearby {
@@ -245,13 +250,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 10px 12px;
+    padding: 10px 12px 10px 14px;
   }
   .discovery-head h2 {
     margin: 0;
     color: var(--muted);
     font-size: 11.5px;
-    font-weight: 560;
+    font-weight: 600;
+    letter-spacing: 0.05em;
   }
   .nearby {
     border-top: 1px solid var(--line-2);
@@ -277,6 +283,7 @@
     gap: 7px;
   }
   .name {
+    overflow-wrap: anywhere;
     font-weight: 500;
   }
   .id {
@@ -285,6 +292,7 @@
     color: var(--muted);
   }
   .state {
+    flex: none;
     margin-left: auto;
     font-size: 11.5px;
     color: var(--muted);
@@ -302,33 +310,6 @@
     flex-wrap: wrap;
     gap: 6px;
   }
-  button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: var(--ctl);
-    padding: 0 9px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 11.5px;
-    cursor: default;
-    box-shadow: 0 1px 1px rgb(20 20 30 / 4%);
-  }
-  button:hover:not(:disabled) {
-    background: var(--pill);
-  }
-  button.danger:hover {
-    color: var(--error);
-    background: var(--error-soft);
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
   .frame {
     width: 100%;
     max-width: 400px;
@@ -338,7 +319,8 @@
   }
   .empty {
     margin: 0;
-    padding: 12px 12px 14px;
+    padding: 24px 14px;
+    text-align: center;
     color: var(--muted);
     font-size: 12px;
   }
@@ -357,30 +339,9 @@
   }
   .form input {
     flex: 1;
-    height: var(--ctl);
-    padding: 0 7px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12px;
   }
   .form-actions {
     display: flex;
     gap: 6px;
-  }
-  .plain {
-    background: transparent;
-  }
-  .error {
-    margin: 0;
-    color: var(--error);
-    font-size: 12px;
-  }
-  .notice {
-    margin: 0;
-    color: var(--ok, #28724f);
-    font-size: 12px;
   }
 </style>

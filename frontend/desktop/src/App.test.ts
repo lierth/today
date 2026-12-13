@@ -4,15 +4,16 @@ import userEvent from '@testing-library/user-event';
 import type { TodayView } from './mygo';
 import App from './App.svelte';
 
-const { today, loadPrefs, stopTheme, stopAccessibility } = vi.hoisted(() => ({
+const { today, setDone, loadPrefs, stopTheme, stopAccessibility } = vi.hoisted(() => ({
   today: vi.fn(),
+  setDone: vi.fn(),
   loadPrefs: vi.fn(),
   stopTheme: vi.fn(),
   stopAccessibility: vi.fn(),
 }));
 
 vi.mock('mygo-runtime', () => ({ isMyGo: () => true }));
-vi.mock('./mygo', () => ({ Panel: { today, tags: async () => [] } }));
+vi.mock('./mygo', () => ({ Panel: { today, setDone, tags: async () => [] } }));
 vi.mock('./lib/theme', () => ({
   colorBlind: {
     subscribe: (run: (value: boolean) => void) => {
@@ -44,6 +45,21 @@ beforeEach(() => {
 });
 
 describe('retained tray panel', () => {
+  it('keeps a failed edit visible after reloading the original row', async () => {
+    today.mockResolvedValue({
+      ...initial,
+      total: 1,
+      items: [{ id: 'a', title: '散步', done: false, time: '', pinned: false, carried: false }],
+    });
+    setDone.mockRejectedValueOnce(new Error('未能保存'));
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('checkbox', { name: '标为完成：散步' }));
+    await waitFor(() => expect(today).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('alert').textContent).toBe('未能保存');
+    expect(screen.getByRole('checkbox').getAttribute('aria-checked')).toBe('false');
+  });
+
   it('resets automatic focus cues on reopen while keeping buttons keyboard-accessible', async () => {
     const user = userEvent.setup();
     render(App);

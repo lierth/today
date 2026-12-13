@@ -1,15 +1,11 @@
-/* The tray panel's own measurements come from the design system: rows of 40,
-   controls of 26, a card radius of 12. Everything colours itself from
-   tokens.css, so light and dark are one stylesheet. */
 :root {
   /* The panel compresses; a window gets the roomier row from the spec. */
   --row: 40px;
-  --ctl: 26px;
 }
 
 :root[data-window='settings'] {
-  --row: 44px;
-  --ctl: 26px;
+  --row: 48px;
+  --ctl: 27px;
 }
 
 * {
@@ -22,19 +18,13 @@ body,
   margin: 0;
 }
 
-html {
-  /* No height: 100%: the panel window is FitContent, so the page must report
-     its content's height and be told its width by the window's limits. */
-  color-scheme: light dark;
-}
-
 body {
   /* The vibrancy behind the window is the surface. */
-  background: transparent;
+  background: color-mix(in oklab, var(--bg) 93%, transparent);
   color: var(--fg);
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
-  font-size: 13px;
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--size-body);
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
@@ -78,34 +68,134 @@ textarea,
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }
 
-/* The panel sits on the system's frosted glass, so its own paint is only a
-   thin tint: 93% of the page colour, the rest is the material showing
-   through. The settings window opts out of this — it is a real window and
-   paints itself solid. */
-body {
-  background: color-mix(in oklab, var(--bg) 93%, transparent);
-}
-
-/* The person asked the Mac for less transparency: paint the panel instead of
-   letting the material through. */
-:root[data-opaque='true'] body {
-  background: var(--bg);
-}
-
-/* The settings surface follows the selected theme before the window appears. */
+:root[data-opaque='true'] body,
 :root[data-window='settings'] body {
   background: var(--bg);
 }
 
-/* Values and messages may be selected; controls may not (they are buttons). */
 p,
 code,
 .version,
 .id {
   user-select: text;
+}
+
+.error,
+.notice {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--error-soft);
+  color: var(--error);
+  font-size: var(--size-meta);
+  overflow-wrap: anywhere;
+}
+.error::before {
+  content: '✕' / '';
+}
+.notice {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.notice::before {
+  content: '✓' / '';
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stack input:not([type='range']),
+.stack select {
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--size-control);
+}
+.stack input::placeholder {
+  color: var(--faint);
+}
+.stack select {
+  height: 25px;
+  border: 0;
+  background: var(--pill);
+}
+.stack input:not([type='range']):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.stack select:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: var(--ctl);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: var(--shadow-button);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  transition:
+    border-color var(--dur-color) var(--ease),
+    background var(--dur-color) var(--ease);
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+.btn:disabled {
+  opacity: 0.5;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-fg);
+}
+.btn.primary:hover:not(:disabled) {
+  border-color: transparent;
+  filter: brightness(1.08);
+}
+.btn:is(.danger, .plain) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--ctl-fg);
+}
+.btn.plain:hover:not(:disabled) {
+  background: var(--pill);
+  color: var(--fg);
+}
+.btn.danger:hover:not(:disabled) {
+  background: var(--error-soft);
+  color: var(--error);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
 }

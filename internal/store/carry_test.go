@@ -253,12 +253,29 @@ func TestSearchTitleAndNote(t *testing.T) {
 		{"不存在的", 0},
 		{"", 0},
 	} {
-		got, err := st.Search(ctx, c.q, 0)
+		got, err := st.Search(ctx, SearchFilter{Text: c.q}, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(got) != c.want {
 			t.Errorf("search %q: %d hits, want %d", c.q, len(got), c.want)
+		}
+	}
+}
+
+func TestSearchByDistanceToToday(t *testing.T) {
+	st, loc := newCarryStore(t)
+	ctx := context.Background()
+	want := []string{"2026-12-31", "2027-01-01", "2026-12-30", "2027-01-27"}
+	for _, date := range want {
+		if _, err := st.CreateItem(ctx, Item{Title: "例会", DateLocal: date, AllDay: true}, loc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, offset := range []int{0, 2} {
+		got, err := st.Search(ctx, SearchFilter{Text: "例会", Today: want[0], Offset: offset}, 2)
+		if err != nil || len(got) != 2 || got[0].DateLocal != want[offset] || got[1].DateLocal != want[offset+1] {
+			t.Fatalf("offset %d: %+v, err=%v", offset, got, err)
 		}
 	}
 }

@@ -33,13 +33,14 @@
 
 <style>
   .check {
+    position: relative;
     width: 18px;
     height: 18px;
     flex: none;
     margin: 0;
     padding: 0;
     border-radius: 999px;
-    border: 1.5px solid var(--faint);
+    border: 1.5px solid var(--muted);
     background: transparent;
     display: grid;
     place-items: center;
@@ -48,18 +49,23 @@
       background var(--dur-color, 0.12s) var(--ease, ease),
       border-color var(--dur-color, 0.12s) var(--ease, ease);
   }
+  .check::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
   .check:hover:not(:disabled) {
-    border-color: var(--ctl-fg, #63636b);
+    border-color: var(--accent);
   }
   .check:disabled {
     opacity: 0.5;
   }
   .check.checked {
-    background: var(--fg);
-    border-color: var(--fg);
+    background: var(--accent);
+    border-color: var(--accent);
   }
   .check.checked svg {
-    stroke: var(--card);
+    stroke: var(--accent-fg);
   }
   .check.failed {
     border-color: var(--error);

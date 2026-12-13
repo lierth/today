@@ -95,6 +95,12 @@ export interface ItemPatchBody {
   time?: string;
 }
 
+export interface SearchFilters {
+  category?: string;
+  status?: string;
+  offset?: string;
+}
+
 export const api = {
   categories: () => call<{ id: string; name: string }[]>('GET', '/api/v2/categories'),
   saveCategory: (id: string, name: string) =>
@@ -133,10 +139,10 @@ export const api = {
   parse: (raw: string) => call<QuickAddResult>('POST', '/api/v2/parse', { raw }),
   upcoming: () => call<{ groups: Group[] | null }>('GET', '/api/v2/upcoming'),
   history: () => call<HistoryPayload>('GET', '/api/v2/history'),
-  search: (q: string) =>
-    call<{ groups: Group[] | null; query: string }>(
+  search: (q: string, filters?: SearchFilters) =>
+    call<{ groups: Group[] | null; query: string; more: boolean }>(
       'GET',
-      `/api/v2/search?q=${encodeURIComponent(q)}`,
+      `/api/v2/search?${new URLSearchParams({ q, ...filters })}`,
     ),
   devices: () => call<{ devices: Device[] | null }>('GET', '/api/v2/devices'),
   refreshDevice: (id: string) =>

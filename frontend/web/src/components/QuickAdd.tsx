@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { Hint } from '@/components/Hint';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { useParsedTitle } from '@/lib/useParsedTitle';
 import { api } from '@/lib/api';
 import type { QuickAddTag } from '@today/shared';
 
@@ -25,45 +26,12 @@ export interface QuickAddProps {
  * deleted chip back by re-reading the text.
  */
 export function QuickAdd({ placeholder, autoFocus, onSaved, onSubmit, className }: QuickAddProps) {
-  const [draft, setDraft] = useState('');
-  const [tags, setTags] = useState<QuickAddTag[]>([]);
-  const [parsed, setParsed] = useState({ title: '', date: '', time: '', rrule: '' });
+  const { draft, read, parsed } = useParsedTitle();
+  const tags = parsed?.tags ?? [];
   const [busy, setBusy] = useState(false);
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
-  const latest = useRef('');
-  // Two Enter presses in the same frame both see busy === false, because the
-  // state that would stop them has not rendered yet — that is the shape of the
-  // duplicate rows the review found. A ref is decided at once.
   const saving = useRef(false);
-  // The text the chips in `parsed` were read from. If the person keeps typing
-  // and hits Enter before the parse comes back, the chips belong to older
-  // text; the save must then let the server parse again instead of sending a
-  // stale title and date.
-  const parsedFrom = useRef('');
-
-  const read = (text: string) => {
-    latest.current = text;
-    setDraft(text);
-    if (!text.trim()) {
-      setTags([]);
-      setParsed({ title: '', date: '', time: '', rrule: '' });
-      return;
-    }
-    api
-      .parse(text)
-      .then((found) => {
-        if (latest.current !== text) return; // a slower answer for older text
-        parsedFrom.current = text;
-        setTags(found.tags ?? []);
-        setParsed({ title: found.title, date: found.date, time: found.time, rrule: found.rrule });
-      })
-      .catch(() => {
-        if (latest.current !== text) return;
-        parsedFrom.current = '';
-        setTags([]);
-      });
-  };
 
   const dropTag = (tag: QuickAddTag) => {
     const at = draft.indexOf(tag.text);
@@ -83,7 +51,7 @@ export function QuickAdd({ placeholder, autoFocus, onSaved, onSubmit, className 
         // parsed=true only when the chips really describe this text. Once the
         // person edits again, the chips are stale and the server must read the
         // line itself.
-        const fresh = tags.length > 0 && parsedFrom.current === draft;
+        const fresh = parsed !== null && tags.length > 0;
         await api.create({
           raw: draft,
           parsed: fresh,
@@ -93,11 +61,7 @@ export function QuickAdd({ placeholder, autoFocus, onSaved, onSubmit, className 
           rrule: fresh ? parsed.rrule : '',
         });
       }
-      setDraft('');
-      setTags([]);
-      setParsed({ title: '', date: '', time: '', rrule: '' });
-      latest.current = '';
-      parsedFrom.current = '';
+      read('');
       onSaved?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -127,7 +91,7 @@ export function QuickAdd({ placeholder, autoFocus, onSaved, onSubmit, className 
             }
           }}
         />
-        {busy ? <Loader2 className="size-4 animate-spin text-[var(--muted)]" /> : null}
+        {busy ? <Loader2 className="size-4 spinning text-[var(--muted)]" /> : null}
       </div>
       {tags.length > 0 ? (
         <div className="flex flex-wrap gap-1" aria-label="识别到的标签">
@@ -147,7 +111,7 @@ export function QuickAdd({ placeholder, autoFocus, onSaved, onSubmit, className 
                 <button
                   type="button"
                   aria-label={`去掉 ${tag.label}`}
-                  className="grid size-[15px] place-items-center rounded-full hover:bg-black/10 dark:hover:bg-white/15"
+                  className="grid size-[15px] place-items-center rounded-full hover:bg-[var(--pill-hover)]"
                   onClick={() => dropTag(tag)}
                 >
                   <span aria-hidden className="text-[11px] leading-none">

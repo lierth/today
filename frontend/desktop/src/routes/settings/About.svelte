@@ -125,11 +125,6 @@
 </div>
 
 <style>
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
   .source-url {
     color: var(--fg-2);
     font-size: 12px;
@@ -168,56 +163,7 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: var(--ctl);
-    padding: 0 10px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 11.5px;
-    cursor: default;
-  }
-  .btn:hover:not(:disabled) {
-    background: var(--pill);
-  }
-  .btn.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-fg);
-  }
-  .btn.primary:hover {
-    filter: brightness(1.08);
-    background: var(--accent);
-  }
-  .btn:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
   input {
-    height: var(--ctl);
     max-width: 220px;
-    padding: 0 6px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12px;
-  }
-  input:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
-  }
-  .error {
-    margin: 0;
-    color: var(--error);
-    font-size: 12px;
   }
 </style>

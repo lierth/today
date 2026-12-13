@@ -44,30 +44,38 @@ export function CategoryPicker({
     }
   }
   return (
-    <div className="flex items-center gap-2">
-      <Select value={value || 'none'} onValueChange={(v) => onChange(v === 'none' ? '' : v)}>
-        <SelectTrigger aria-label="分类" className="flex-1">
-          <SelectValue placeholder="未分类" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">未分类</SelectItem>
-          {(categories.data ?? []).map((c) => (
-            <SelectItem key={c.id} value={c.id}>
-              {c.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        type="button"
-        aria-label="新建分类"
-        onClick={() => setOpen(true)}
+    <>
+      <div className="flex items-center gap-2">
+        <Select value={value || 'none'} onValueChange={(v) => onChange(v === 'none' ? '' : v)}>
+          <SelectTrigger aria-label="分类" className="flex-1">
+            <SelectValue placeholder="未分类" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">未分类</SelectItem>
+            {(categories.data ?? []).map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          type="button"
+          aria-label="新建分类"
+          onClick={() => setOpen(true)}
+        >
+          <Plus className="size-4" />
+        </Button>
+      </div>
+      {categories.error && <p role="alert">{categories.error.message}</p>}
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!busy) setOpen(next);
+        }}
       >
-        <Plus className="size-4" />
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-[360px]">
           <DialogHeader>
             <DialogTitle>新建分类</DialogTitle>
@@ -87,7 +95,6 @@ export function CategoryPicker({
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={30}
-              autoFocus
             />
             {error && (
               <p role="alert" className="text-[var(--error)]">
@@ -95,7 +102,12 @@ export function CategoryPicker({
               </p>
             )}
             <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => setOpen(false)}
+              >
                 取消
               </Button>
               <Button disabled={busy || !name.trim()}>{busy ? '创建中…' : '创建'}</Button>
@@ -103,6 +115,6 @@ export function CategoryPicker({
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

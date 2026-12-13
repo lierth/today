@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { useItemDialog } from '@/lib/itemDialog';
 import { useNavigate } from 'react-router-dom';
 import { CalendarDays, History, LayoutList, Search } from 'lucide-react';
 import { useSearch } from '@/lib/queries';
+import { itemClock } from '@/lib/schedule';
 import {
   CommandDialog,
   CommandEmpty,
@@ -20,10 +22,12 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
-  const found = useSearch(query);
+  const { itemId, adding, openItem } = useItemDialog();
+  const found = useSearch(open ? query.trim() : '');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (itemId || adding || e.isComposing) return;
       const typing =
         e.target instanceof HTMLElement &&
         (e.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName));
@@ -34,7 +38,7 @@ export function CommandPalette() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [itemId, adding]);
 
   const go = (path: string) => {
     setOpen(false);
@@ -54,18 +58,44 @@ export function CommandPalette() {
     >
       <CommandInput placeholder="搜索事项…" value={query} onValueChange={setQuery} />
       <CommandList>
-        <CommandEmpty>{query ? '没有找到。' : '输入几个字开始搜索。'}</CommandEmpty>
+        <CommandEmpty>
+          {found.error ? (
+            <p role="alert">{found.error.message}</p>
+          ) : query.trim() && found.isPending ? (
+            '正在搜索…'
+          ) : query ? (
+            '没有找到。'
+          ) : (
+            '输入几个字开始搜索。'
+          )}
+        </CommandEmpty>
         {groups.map((group) => (
-          <CommandGroup key={group.Label} heading={group.Label}>
+          <CommandGroup
+            key={group.Items?.[0]?.date_local}
+            heading={group.Items?.[0]?.date_local || group.Label}
+          >
             {(group.Items ?? []).map((item) => (
-              <CommandItem key={item.id} value={item.id} onSelect={() => go(`/?item=${item.id}`)}>
+              <CommandItem
+                key={item.id}
+                value={item.id}
+                onSelect={() => {
+                  setOpen(false);
+                  setQuery('');
+                  openItem(item.id);
+                }}
+              >
                 <span className="truncate">{item.title}</span>
-                <span className="ml-auto text-[11px] text-[var(--muted)]">{group.Label}</span>
+                <span className="ml-auto text-[11.5px] text-ctl-fg">{itemClock(item)}</span>
               </CommandItem>
             ))}
           </CommandGroup>
         ))}
-        {!query ? (
+        {found.data?.more && (
+          <CommandItem onSelect={() => go('/search?' + new URLSearchParams({ q: query.trim() }))}>
+            <Search /> 查看全部结果
+          </CommandItem>
+        )}
+        {!query.trim() ? (
           <>
             <CommandSeparator />
             <CommandGroup heading="前往">

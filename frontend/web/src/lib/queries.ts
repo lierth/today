@@ -1,7 +1,7 @@
 import { useConfirm, ActionCancelled } from '@/components/Confirm';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api, type UndoPath } from './api';
+import { api, type SearchFilters, type UndoPath } from './api';
 import type {
   AccountPayload,
   DayPayload,
@@ -21,7 +21,7 @@ export const keys = {
   items: ['items'] as const,
   upcoming: ['upcoming'] as const,
   history: ['history'] as const,
-  search: (q: string) => ['search', q] as const,
+  search: (q: string, filters?: SearchFilters) => ['search', q, filters] as const,
   devices: ['devices'] as const,
   account: ['account'] as const,
   weather: ['weather'] as const,
@@ -29,7 +29,13 @@ export const keys = {
 };
 
 export function useToday() {
-  return useQuery({ queryKey: keys.today, queryFn: () => api.today() });
+  return useQuery({
+    queryKey: keys.today,
+    queryFn: api.today,
+    // Pick up changes made on the Mac and roll over at midnight while visible.
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: 'always',
+  });
 }
 
 export function useUpcoming() {
@@ -40,11 +46,11 @@ export function useHistory() {
   return useQuery({ queryKey: keys.history, queryFn: () => api.history() });
 }
 
-export function useSearch(query: string) {
+export function useSearch(query: string, filters?: SearchFilters) {
   return useQuery({
-    queryKey: keys.search(query),
-    queryFn: () => api.search(query),
-    enabled: query.trim().length > 0,
+    queryKey: keys.search(query, filters),
+    queryFn: () => api.search(query, filters),
+    enabled: Boolean(query.trim() || filters?.category || filters?.status),
   });
 }
 
@@ -54,6 +60,20 @@ export function useDevices() {
 
 export function useAccount() {
   return useQuery({ queryKey: keys.account, queryFn: () => api.account() });
+}
+
+export function useLogoutAll() {
+  const confirm = useConfirm();
+
+  return async () => {
+    if (!(await confirm('登出所有设备？', '包括这台设备在内，所有设备都需要重新登录。'))) return;
+    try {
+      await api.logoutAll();
+      window.location.href = '/login';
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
 }
 
 export function useWeather() {
@@ -81,15 +101,12 @@ export function useRefreshLists() {
   return async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: keys.today }),
-      client.invalidateQueries({ queryKey: keys.day }),
       client.invalidateQueries({ queryKey: keys.items }),
       client.invalidateQueries({ queryKey: keys.upcoming }),
       client.invalidateQueries({ queryKey: keys.history }),
-      // The palette and the search page read their own key; the drawer reads
-      // the item by id. Without these a rename showed in the list and stayed
-      // old in the two places that are nothing but a view of the same row.
       client.invalidateQueries({ queryKey: ['search'] }),
-      client.invalidateQueries({ queryKey: ['item'] }),
+      // PATCH returns the row. Never refetch a just-deleted item as its dialog closes.
+      client.invalidateQueries({ queryKey: ['item'], refetchType: 'none' }),
       client.invalidateQueries({ queryKey: ['trash'] }),
     ]);
   };
@@ -118,27 +135,30 @@ export function useToggleDone() {
   const client = useQueryClient();
   const refresh = useRefreshLists();
   const undo = useUndo();
-  const failed = (err: unknown) => toast.error(err instanceof Error ? err.message : String(err));
+  function setDone(id: string, done: boolean) {
+    client.setQueryData<TodayPayload>(keys.today, (day) => {
+      const row = day?.items?.find((item) => item.id === id);
+      if (!day?.items || !row || (row.status === 'done') === done) return day;
+      return {
+        ...day,
+        done: day.done + (done ? 1 : -1),
+        items: day.items.map((item) =>
+          item.id === id ? { ...item, status: done ? 'done' : 'open' } : item,
+        ),
+      };
+    });
+  }
 
   return useMutation({
     mutationFn: (vars: { item: Item; done: boolean }) =>
       api.patch(vars.item.id, { status: vars.done ? 'done' : 'open' }),
     onMutate: async ({ item, done }) => {
       await client.cancelQueries({ queryKey: keys.today });
-      const before = client.getQueryData<TodayPayload>(keys.today);
-      if (before) {
-        client.setQueryData<TodayPayload>(keys.today, {
-          ...before,
-          items: (before.items ?? []).map((row) =>
-            row.id === item.id ? { ...row, status: done ? 'done' : 'open' } : row,
-          ),
-        });
-      }
-      return { before };
+      setDone(item.id, done);
     },
-    onError: (err, _vars, context) => {
-      if (context?.before) client.setQueryData(keys.today, context.before);
-      failed(err);
+    onError: (err, { item }) => {
+      setDone(item.id, item.status === 'done');
+      toast.error(err.message);
     },
     onSuccess: async (out, vars) => {
       await refresh();
@@ -154,15 +174,44 @@ export function useToggleDone() {
   });
 }
 
+export function useItemActions() {
+  const toggle = useToggleDone();
+  const patch = usePatchItem();
+  const remove = useDeleteItem();
+
+  return (item: Item, onOpen: () => void, tomorrow?: string) => ({
+    item,
+    onOpen,
+    busy: toggle.isPending && toggle.variables?.item.id === item.id,
+    onToggle: (done: boolean) => toggle.mutate({ item, done }),
+    onPin: () => patch.mutate({ id: item.id, patch: { pinned: !item.pinned } }),
+    onMoveTomorrow:
+      !item.rrule && !item.series_id && tomorrow
+        ? () => patch.mutate({ id: item.id, patch: { date: tomorrow } })
+        : undefined,
+    onDelete: () => remove.mutate(item),
+  });
+}
+
 export function useDeleteItem() {
   const confirm = useConfirm();
   const refresh = useRefreshLists();
   const undo = useUndo();
   return useMutation({
-    mutationFn: async (id: string) => {
-      if (!(await confirm('删除事项？', '将移入回收站，3 天内可以恢复。')))
+    mutationFn: async (item: Item) => {
+      const title = item.rrule
+        ? '删除这组重复事项？'
+        : item.series_id
+          ? '只删除这一次？'
+          : '删除事项？';
+      const scope = item.rrule
+        ? '及今天起的重复安排'
+        : item.series_id
+          ? '（' + item.date_local + '）'
+          : '';
+      if (!(await confirm(title, `“${item.title}”${scope}将移入回收站，3 天内可以恢复。`)))
         throw new ActionCancelled();
-      return api.remove(id);
+      return api.remove(item.id);
     },
     onSuccess: async (out) => {
       await refresh();
@@ -198,13 +247,17 @@ export function useCarry() {
   });
 }
 
-export function usePatchItem() {
+export function usePatchItem(itemId?: string) {
+  const client = useQueryClient();
   const refresh = useRefreshLists();
   const undo = useUndo();
   return useMutation({
+    // Send field autosaves in order before the final edit closes the dialog.
+    scope: itemId ? { id: itemId } : undefined,
     mutationFn: (vars: { id: string; patch: Parameters<typeof api.patch>[1] }) =>
       api.patch(vars.id, vars.patch),
     onSuccess: async (out, vars) => {
+      client.setQueryData(keys.item(vars.id), out.item);
       await refresh();
       if (!out.undo) return;
       // A pin or a move: the server sent back the fields that changed.
@@ -213,12 +266,14 @@ export function usePatchItem() {
           ? vars.patch.pinned
             ? '已置顶'
             : '已取消置顶'
-          : '已改到明天';
+          : `已改到 ${out.item.date_local}`;
       toast(what, {
         action: { label: '撤销', onClick: () => void undo(out.undo!, `${what} · 已撤销`) },
       });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : String(err)),
+    onError: (err) => {
+      if (!itemId) toast.error(err.message);
+    },
   });
 }
 

@@ -1,14 +1,7 @@
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Item } from '@today/shared';
 
-/**
- * A circular tick that is the same shape on the board, in the tray and here.
- * The board draws it 18px, the list uses 20px, and a finished one keeps its
- * check while the title fades: undoing is one click away, not hidden. The
- * check itself is ink, not the accent — a whole list of done rows should not
- * look like a whole list of alerts.
- */
 export function Tick({
   item,
   onToggle,
@@ -44,24 +37,22 @@ export function Tick({
         onToggle(!done);
       }}
       className={cn(
-        'grid shrink-0 place-items-center rounded-full border transition-colors',
+        'relative grid shrink-0 place-items-center rounded-full border transition-colors after:absolute after:-inset-1.5 after:rounded-full',
         busy
           ? 'border-[var(--line)] bg-transparent text-[var(--ctl-fg)]'
           : done
-            ? 'border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]'
-            : 'border-[var(--faint)] bg-transparent text-transparent hover:border-[var(--fg)]',
+            ? 'border-primary bg-primary text-primary-foreground'
+            : 'border-[var(--muted)] bg-transparent text-transparent hover:border-[var(--fg)]',
         busy && 'opacity-60',
         className,
       )}
       style={{ width: size, height: size }}
     >
       {busy ? (
-        <Loader2 className="size-3 animate-spin" />
+        <Loader2 className="size-3 spinning" />
       ) : done ? (
-        <Check className="size-3" strokeWidth={3} />
-      ) : (
-        <X className="size-0" />
-      )}
+        <Check className="size-3.5" />
+      ) : null}
     </button>
   );
 }

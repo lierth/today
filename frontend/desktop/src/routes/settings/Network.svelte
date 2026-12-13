@@ -44,7 +44,7 @@
       <Row label={data.funnel === 'on' ? '外网地址' : '需要继续设置'} stacked>
         <button
           type="button"
-          class="linkbtn"
+          class="btn"
           onclick={() => save('funnel_request', String(Date.now()))}
         >
           {data.funnel === 'on' ? '在浏览器打开' : '继续设置'}
@@ -58,7 +58,7 @@
         : '被拒绝时手机连不上，需要到系统设置里允许'}
       stacked
     >
-      <button type="button" class="linkbtn" onclick={() => openHelp()}>去允许</button>
+      <button type="button" class="btn" onclick={() => openHelp()}>去允许</button>
     </Row>
   </Card>
 
@@ -86,52 +86,7 @@
 </div>
 
 <style>
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
   input {
-    height: var(--ctl);
     max-width: 220px;
-    padding: 0 6px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12px;
-  }
-  input:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
-  }
-  .linkbtn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: var(--ctl);
-    padding: 0 9px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 11.5px;
-    cursor: default;
-  }
-  .linkbtn:hover:not(:disabled) {
-    background: var(--pill);
-  }
-  .error {
-    margin: 0;
-    padding: 7px 10px;
-    border-radius: 8px;
-    background: var(--error-soft, var(--pill));
-    color: var(--error);
-    font-size: 11.5px;
-    user-select: text;
   }
 </style>

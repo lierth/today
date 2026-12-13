@@ -48,7 +48,7 @@
     height: 16px;
     border-radius: 999px;
     background: var(--card);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 22%);
+    box-shadow: var(--shadow-knob);
     transition: transform var(--dur-seg, 0.18s) var(--ease, ease);
   }
   .toggle.on .knob {

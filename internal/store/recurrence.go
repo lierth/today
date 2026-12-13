@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"sort"
 	"strconv"
@@ -203,87 +204,71 @@ func (s *Store) Materialize(ctx context.Context, loc *time.Location, now time.Ti
 	if days <= 0 {
 		days = 31
 	}
-	local := now.In(loc)
-	windowStart := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
-	windowEnd := windowStart.AddDate(0, 0, days)
-
-	rows, err := s.db.QueryContext(ctx, `SELECT id, title, description, all_day, starts_at, rrule, COALESCE(category_id, '')
-		FROM items WHERE rrule != '' AND starts_at IS NOT NULL AND deleted_at IS NULL`)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `SELECT `+itemSelect+` FROM items
+		WHERE rrule != '' AND starts_at IS NOT NULL AND deleted_at IS NULL`)
 	if err != nil {
 		return 0, fmt.Errorf("store: materialize: %w", err)
 	}
-	type master struct {
-		id          string
-		title       string
-		description string
-		allDay      bool
-		startsAt    time.Time
-		rrule       string
-		categoryID  string
+	masters, err := collectItems(rows)
+	if err != nil {
+		return 0, err
 	}
-	var masters []master
-	for rows.Next() {
-		var (
-			m        master
-			allDay   int
-			startsAt string
-		)
-		if err := rows.Scan(&m.id, &m.title, &m.description, &allDay, &startsAt, &m.rrule, &m.categoryID); err != nil {
-			rows.Close()
-			return 0, fmt.Errorf("store: materialize scan: %w", err)
-		}
-		m.allDay = allDay != 0
-		t := parseTime(startsAt)
-		if t == nil {
-			continue
-		}
-		m.startsAt = *t
-		masters = append(masters, m)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, fmt.Errorf("store: materialize: %w", err)
-	}
-
 	inserted := 0
-	for _, m := range masters {
-		rec, err := parseRRule(m.rrule, loc)
-		if err != nil {
-			continue // a bad rule must not break the ticker
-		}
-		anchor := m.startsAt.In(loc)
-		for i := 0; ; i++ {
-			if i > 5000 || (rec.count > 0 && i >= rec.count) {
-				break
-			}
-			occ := occurrence(anchor, rec, i)
-			if occ.IsZero() {
-				break
-			}
-			if rec.until != nil && occ.After(*rec.until) {
-				break
-			}
-			if occ.After(windowEnd) {
-				break
-			}
-			if i == 0 || occ.Before(windowStart) {
-				continue
-			}
-			date := occ.Format(DateLayout)
-			nowStr := timeStr(s.Now())
-			res, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO items (`+itemCols+`, deleted_at)
-				SELECT ?,?,?,?,?,NULL,?,?,0,'',?,?,'',0,?,?,?,NULL WHERE NOT EXISTS (SELECT 1 FROM series_exclusions WHERE series_id=? AND date_local=?)`,
-				uuid.NewString(), m.title, m.description, boolInt(m.allDay), timeStr(occ),
-				date, StatusOpen, m.id, occ.Unix(), nowStr, nowStr, nullable(m.categoryID), m.id, date)
+	for _, master := range masters {
+		for _, start := range seriesStarts(master, loc, now, days) {
+			n, err := insertInstance(ctx, tx, master, start, s.Now())
 			if err != nil {
-				return inserted, fmt.Errorf("store: materialize insert: %w", err)
+				return 0, err
 			}
-			if n, _ := res.RowsAffected(); n > 0 {
-				inserted++
-			}
+			inserted += n
 		}
 	}
-	return inserted, nil
+	return inserted, tx.Commit()
+}
+
+// The first date belongs to the master. Both editing and the daily refresh
+// must agree on which subsequent dates are in the series.
+func seriesStarts(master Item, loc *time.Location, now time.Time, days int) []time.Time {
+	if master.RRule == "" || master.StartsAt == nil {
+		return nil
+	}
+	rec, err := parseRRule(master.RRule, loc)
+	if err != nil {
+		return nil // a bad rule must not break the ticker
+	}
+	local := now.In(loc)
+	windowStart := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
+	windowEnd := windowStart.AddDate(0, 0, days)
+	anchor := master.StartsAt.In(loc)
+	var starts []time.Time
+	for i := 1; i <= 5000 && (rec.count == 0 || i < rec.count); i++ {
+		occ := occurrence(anchor, rec, i)
+		if occ.IsZero() || occ.After(windowEnd) || (rec.until != nil && occ.After(*rec.until)) {
+			break
+		}
+		if !occ.Before(windowStart) {
+			starts = append(starts, occ)
+		}
+	}
+	return starts
+}
+
+func insertInstance(ctx context.Context, tx *sql.Tx, m Item, start, now time.Time) (int, error) {
+	date := start.Format(DateLayout)
+	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO items (`+itemCols+`, deleted_at)
+		SELECT ?,?,?,?,?,NULL,?,?,0,'',?,?,'',0,?,?,?,NULL WHERE NOT EXISTS (SELECT 1 FROM series_exclusions WHERE series_id=? AND date_local=?)`,
+		uuid.NewString(), m.Title, m.Description, boolInt(m.AllDay), timeStr(start),
+		date, StatusOpen, m.ID, start.Unix(), timeStr(now), timeStr(now), nullable(m.CategoryID), m.ID, date)
+	if err != nil {
+		return 0, fmt.Errorf("store: materialize insert: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
 }
 
 // occurrence returns the i-th start of the rule, counting from the anchor.

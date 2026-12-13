@@ -29,17 +29,14 @@
     box-shadow: none;
     border: 1px solid var(--line);
   }
-  :global(:root[data-window='settings']) h2 {
-    padding-left: 12px;
-    padding-right: 12px;
-  }
   h2 {
     margin: 0;
     padding: 10px 14px 6px;
-    font-size: 11.5px;
-    font-weight: 560;
+    font-size: var(--size-label);
+    font-weight: 600;
     color: var(--muted);
-    letter-spacing: 0.02em;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     /* Section headings are chrome, not text to copy. */
     user-select: none;
   }

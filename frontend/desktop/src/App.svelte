@@ -16,6 +16,7 @@
 
   let view = $state<TodayView | null>(null);
   let error = $state('');
+  let loadError = $state('');
   let busy = $state(false);
   let loading = $state(true);
   let refreshing = $state(false);
@@ -31,9 +32,9 @@
     }
     try {
       view = await Panel.today();
-      error = '';
+      loadError = '';
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      loadError = err instanceof Error ? err.message : String(err);
     } finally {
       loading = false;
     }
@@ -86,6 +87,7 @@
     refreshing = true;
     try {
       await Panel.refreshAll();
+      error = '';
       await load();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
@@ -101,7 +103,10 @@
 
   function onPanelFocus() {
     keyboardNavigation = false;
-    if (!loading) void reload();
+    if (!loading) {
+      error = '';
+      void reload();
+    }
   }
 
   onMount(() => {
@@ -143,8 +148,8 @@
           disabled={refreshing}
           onclick={refresh}
         >
-          <svg class:spinning={refreshing} viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V5.2h-2.6" />
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path class:spinning={refreshing} d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V5.2h-2.6" />
           </svg>
         </button>
         <button
@@ -164,7 +169,7 @@
     </header>
 
     <p class="subtitle">
-      <span>{view?.lunar ?? ''}</span>{#if view?.weather}<span class="weather">
+      <span>{view?.lunar ?? ''}</span>{#if view?.weather}<span class="weather" title={view.weather}>
           {view.weather}
         </span>{/if}
       {#if view?.total}<span
@@ -223,19 +228,21 @@
               title={carriedDay(view?.carried ?? [], item.id) || item.title}
               onclick={() => live && Panel.openPage(`/?item=${encodeURIComponent(item.id)}`)}
             >
-              {item.title}
+              <span class="title">{item.title}</span>
+              {#if item.pinned}<svg class="pin" viewBox="0 0 16 16" role="img" aria-label="已置顶">
+                  <path d="M5 2h6l-1 4 3 3v1H9v4l-2-2v-2H3V9l3-3Z" />
+                </svg>{/if}
+              {#if item.time}<span class="time">{item.time}</span>{/if}
             </button>
-            {#if item.pinned}<svg class="pin" viewBox="0 0 16 16" role="img" aria-label="已置顶">
-                <path d="M5 2h6l-1 4 3 3v1H9v4l-2-2v-2H3V9l3-3Z" />
-              </svg>{/if}
-            {#if item.time}<span class="time">{item.time}</span>{/if}
           </div>
         {/each}
       </Card>
     </div>
+  {:else if view && !loadError}
+    <Card><p class="empty">今天还没有事项</p></Card>
   {/if}
 
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error || loadError}<p class="error" role="alert">{error || loadError}</p>{/if}
 
   <footer>
     <div class="devices">
@@ -331,14 +338,14 @@
     flex: none;
     fill: none;
     stroke: currentcolor;
-    stroke-width: 1.3;
+    stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
   .icon[aria-label='设置'] svg {
     width: 16px;
     height: 16px;
-    stroke-width: 1.7;
+    stroke-width: 2;
   }
   .overview {
     padding: 0 2px;
@@ -366,6 +373,7 @@
   }
   .subtitle {
     display: flex;
+    white-space: nowrap;
     align-items: center;
     gap: 8px;
     margin: 3px 0 0;
@@ -377,10 +385,9 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .track {
-    height: 1px;
+    height: 2px;
     margin-top: 8px;
     overflow: hidden;
     border-radius: 3px;
@@ -415,8 +422,7 @@
     font: inherit;
     cursor: default;
   }
-  .carry button:hover,
-  .link:hover {
+  .carry button:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
@@ -424,8 +430,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 40px;
-    padding: 0 10px;
+    min-height: var(--row);
+    padding: 0 12px 0 14px;
     border-top: 1px solid var(--line-2);
   }
   .item:first-child {
@@ -434,10 +440,11 @@
   .label {
     flex: 1;
     min-width: 0;
-    padding: 9px 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: calc(var(--row) - 1px);
+    padding: 0;
     text-align: left;
     border: 0;
     background: transparent;
@@ -445,17 +452,26 @@
     font: inherit;
     cursor: default;
   }
-  .label:hover {
-    color: var(--accent);
+  .title {
+    flex: 1;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .item.done .label {
+  .item:hover {
+    background: var(--pill);
+  }
+  .item.done .title {
     color: var(--muted);
     text-decoration: line-through;
     text-decoration-color: var(--faint);
   }
   .time,
   .pin {
-    font-size: 11px;
+    flex: none;
+    font-size: 11.5px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
@@ -476,13 +492,12 @@
   .skeleton span:nth-child(3) {
     width: 45%;
   }
-  .error {
+  .empty {
     margin: 0;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: var(--error-soft);
-    color: var(--error);
-    font-size: 11.5px;
+    padding: 24px 12px;
+    color: var(--muted);
+    text-align: center;
+    font-size: 12px;
   }
   footer {
     display: flex;
@@ -520,6 +535,7 @@
     white-space: nowrap;
   }
   .meta {
+    max-width: 60%;
     font-size: 10.5px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -547,7 +563,7 @@
     height: 13px;
     fill: none;
     stroke: currentcolor;
-    stroke-width: 1.3;
+    stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
@@ -563,6 +579,7 @@
     font-size: 11.5px;
   }
   .spinning {
+    transform-origin: center;
     animation: spin 0.8s linear infinite;
   }
   @keyframes spin {

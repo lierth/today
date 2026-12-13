@@ -133,17 +133,17 @@
   }
   input {
     width: 100%;
-    height: 34px;
+    height: 28px;
     padding: 0 36px 0 10px;
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     border: 1px solid var(--line);
     background: var(--card);
     color: var(--fg);
     font: inherit;
-    box-shadow: 0 1px 1px rgb(20 20 30 / 4%);
+    box-shadow: var(--shadow-button);
   }
   input::placeholder {
-    color: var(--ctl-fg);
+    color: var(--faint);
   }
   input:focus {
     outline: none;
@@ -152,8 +152,8 @@
   }
   .submit {
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: 1px;
+    right: 1px;
     display: grid;
     place-items: center;
     width: 26px;
@@ -162,7 +162,7 @@
     border: 0;
     border-radius: var(--radius-control);
     background: transparent;
-    color: var(--fg);
+    color: var(--accent);
     cursor: default;
   }
   .submit:hover:not(:disabled) {
@@ -176,7 +176,7 @@
     height: 14px;
     fill: none;
     stroke: currentcolor;
-    stroke-width: 1.4;
+    stroke-width: 1.5;
     stroke-linecap: round;
   }
   .tags {
@@ -191,7 +191,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    height: 20px;
+    height: 22px;
     padding: 0 3px 0 7px;
     border-radius: 999px;
     background: var(--accent-soft);
@@ -218,7 +218,7 @@
   }
   .chip button:hover {
     opacity: 1;
-    background: rgb(0 0 0 / 8%);
+    background: var(--pill-hover);
   }
   .chip svg {
     width: 8px;

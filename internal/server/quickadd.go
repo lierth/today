@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -95,7 +96,7 @@ func ParseQuickAdd(text string, now time.Time, loc *time.Location) QuickAdd {
 			out.Fragments = append(out.Fragments, Fragment{Kind: "date", Text: input[sp.start:sp.end]})
 		}
 	}
-	if c, sp, ok := matchClock(input); ok {
+	if c, sp, ok := matchClock(input, spans); ok {
 		if !overlaps(spans, sp) {
 			out.Time = c
 			spans = append(spans, sp)
@@ -271,14 +272,29 @@ func takeWeekdays(s string) ([]string, int) {
 	return out, used
 }
 
-// matchDate recognizes 今天/明天/后天/大后天, 周X/本周X/下周X, 11月20日 and
+func pastDateBoundary(rest string) bool {
+	if rest == "" || unicode.IsSpace(firstRune(rest)) {
+		return true
+	}
+	if _, sp, ok := matchClock(rest, nil); ok && sp.start == 0 {
+		return true
+	}
+	_, sp, ok := matchPeriod(rest)
+	return ok && sp.start == 0
+}
+
+// matchDate recognizes 前天/昨天/今天/明天/后天/大后天, 周X/本周X/下周X, 11月20日 and
 // 20号. A weekday already in the past of this week means next week.
 func matchDate(s string, now time.Time) (string, span, bool) {
 	for _, c := range []struct {
 		word string
 		add  int
-	}{{"大后天", 3}, {"后天", 2}, {"明天", 1}, {"明日", 1}, {"今天", 0}, {"今日", 0}} {
+	}{{"大后天", 3}, {"后天", 2}, {"明天", 1}, {"明日", 1}, {"今天", 0}, {"今日", 0}, {"昨天", -1}, {"前天", -2}} {
 		if i := strings.Index(s, c.word); i >= 0 {
+			// Backdating is explicit: keep “整理昨天的记录” and “昨天的发票” intact.
+			if c.add < 0 && (i != 0 || !pastDateBoundary(s[len(c.word):])) {
+				continue
+			}
 			d := now.AddDate(0, 0, c.add)
 			return d.Format("2006-01-02"), span{i, i + len(c.word)}, true
 		}
@@ -495,8 +511,44 @@ func scanDayOfMonth(s string) (int, span, bool) {
 	return d, best, true
 }
 
-// matchClock recognizes 10点 / 10点半 / 10:30 / 8点15 / 下午3点 / 晚上8点.
-func matchClock(s string) (string, span, bool) {
+var clockNames = [...]string{"", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"}
+
+// Match longer names first so 十二点 does not turn into 二点.
+func namedHour(before string) (int, int) {
+	if strings.HasSuffix(before, "两") {
+		return 2, len("两")
+	}
+	for h := len(clockNames) - 1; h > 0; h-- {
+		if strings.HasSuffix(before, clockNames[h]) {
+			return h, len(clockNames[h])
+		}
+	}
+	return 0, 0
+}
+
+// Require 分 so a number in the following title stays intact (两点三人碰面).
+func namedMinute(rest string) (int, int) {
+	name, _, ok := strings.Cut(rest, "分")
+	if !ok || name == "" || len(name) > len("五十九") {
+		return 0, 0
+	}
+	for tens, prefix := range []string{"", "十", "二十", "三十", "四十", "五十"} {
+		ones, ok := strings.CutPrefix(name, prefix)
+		if !ok {
+			continue
+		}
+		if tens == 0 {
+			ones = strings.TrimPrefix(ones, "零")
+		}
+		if digit := slices.Index(clockNames[:10], ones); digit >= 0 {
+			return tens*10 + digit, len(name) + len("分")
+		}
+	}
+	return 0, 0
+}
+
+// matchClock recognizes 10点 / 十点半 / 10:30 / 8点15 / 下午两点 / 晚上8点.
+func matchClock(s string, known []span) (string, span, bool) {
 	// A full-width colon ("10：30") is what a Chinese IME produces by default.
 	if i := strings.IndexAny(s, ":："); i > 0 {
 		h, hUsed := trailingInt(s[:i])
@@ -516,10 +568,17 @@ func matchClock(s string) (string, span, bool) {
 			return pad2(h) + ":" + pad2(m), span{start, end}, true
 		}
 	}
-	if i := strings.Index(s, "点"); i > 0 {
+	for i, r := range s {
+		if r != '点' || i == 0 {
+			continue
+		}
 		h, hUsed := trailingInt(s[:i])
+		named := hUsed == 0
+		if named {
+			h, hUsed = namedHour(s[:i])
+		}
 		if hUsed == 0 || h > 24 || h == 0 {
-			return "", span{}, false
+			continue
 		}
 		start := i - hUsed
 		withPeriod := false
@@ -531,11 +590,15 @@ func matchClock(s string) (string, span, bool) {
 		// Without a period word the digits must start a word: "一共3点建议"
 		// is "three points", not 03:00. A space, punctuation or the start of
 		// the line before the digits is what a time looks like.
-		if !withPeriod && !isWordBoundary(s[:start]) {
-			return "", span{}, false
+		afterDate := slices.ContainsFunc(known, func(part span) bool { return part.len() > 0 && part.end == start })
+		if !withPeriod && !afterDate && !isWordBoundary(s[:start]) {
+			continue
 		}
 		end := i + len("点")
 		rest := s[end:]
+		if m, used := namedMinute(rest); used > 0 {
+			return pad2(h%24) + ":" + pad2(m), span{start, end + used}, true
+		}
 		switch {
 		case strings.HasPrefix(rest, "半"):
 			return pad2(h%24) + ":30", span{start, end + len("半")}, true
@@ -543,11 +606,18 @@ func matchClock(s string) (string, span, bool) {
 			return pad2(h%24) + ":15", span{start, end + len("一刻")}, true
 		case strings.HasPrefix(rest, "三刻"):
 			return pad2(h%24) + ":45", span{start, end + len("三刻")}, true
-		case strings.HasPrefix(rest, "整"):
-			end += len("整")
+		case strings.HasPrefix(rest, "整"), strings.HasPrefix(rest, "钟"):
+			end += len(string(firstRune(rest)))
+		case named && !withPeriod && !afterDate && isHanRune(firstRune(rest)):
+			// Keep phrases like “一点小事” and “三点建议” intact.
+			continue
 		}
 		if m, mUsed := leadingInt(rest); mUsed > 0 && m < 60 {
-			return pad2(h%24) + ":" + pad2(m), span{start, end + mUsed}, true
+			end += mUsed
+			if strings.HasPrefix(s[end:], "分") {
+				end += len("分")
+			}
+			return pad2(h%24) + ":" + pad2(m), span{start, end}, true
 		}
 		return pad2(h%24) + ":00", span{start, end}, true
 	}

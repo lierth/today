@@ -92,7 +92,7 @@ func (s *Store) Trash(ctx context.Context) ([]Item, error) {
 	if err := s.PurgeTrash(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+itemSelect+` FROM items WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+itemSelect+` FROM items WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, series_id IS NOT NULL, date_local`)
 	if err != nil {
 		return nil, err
 	}

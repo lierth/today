@@ -320,42 +320,55 @@ func (s *Server) apiItemPatch(w http.ResponseWriter, r *http.Request) {
 		Status: body.Status, Pinned: body.Pinned, AllDay: body.AllDay,
 		RRule: body.RRule,
 	}
+	id := r.PathValue("id")
+	before, err := s.svc.Item(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeAPIError(w, http.StatusNotFound, "这条事项不在了")
+		return
+	}
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, "数据库读取失败")
+		return
+	}
+	var previousClock string
 	if body.Date != nil || body.Time != nil {
-		// date + time are the two fields the UI edits; the store wants the
-		// computed instant and the calendar day.
 		day, loc, err := s.svc.day(r.Context())
 		if err != nil {
 			writeAPIError(w, http.StatusInternalServerError, "时区读取失败")
 			return
 		}
-		date := deref(body.Date)
-		if date == "" {
-			date = day.Key
+		previousClock = clockOf(before, loc)
+		// A missing field stays unchanged. An explicit empty time means all day.
+		date, clock := before.DateLocal, previousClock
+		if body.Date != nil {
+			date = *body.Date
+			if date == "" {
+				date = day.Key
+			}
+		}
+		if body.Time != nil {
+			clock = *body.Time
 		}
 		starts := ""
-		if clock := deref(body.Time); clock != "" {
+		allDay := clock == ""
+		if allDay {
+			if _, err := time.Parse(store.DateLayout, date); err != nil {
+				writeAPIError(w, http.StatusBadRequest, "请填写正确的日期")
+				return
+			}
+			if (body.RRule == nil && before.RRule != "") || deref(body.RRule) != "" {
+				writeAPIError(w, http.StatusBadRequest, "请为重复事项选择时间")
+				return
+			}
+		} else {
 			t, err := parseLocalTime(date, clock, loc)
 			if err != nil {
 				writeAPIError(w, http.StatusBadRequest, err.Error())
 				return
 			}
-			starts = t.Format("2006-01-02T15:04:05Z07:00")
-			date = t.In(loc).Format(store.DateLayout)
+			starts = t.Format(time.RFC3339)
 		}
-		p.StartsAt = &starts
-		p.DateLocal = &date
-	}
-	id := r.PathValue("id")
-	_, loc, locErr := s.svc.day(r.Context())
-	if locErr != nil {
-		loc = nil
-	}
-	// The fields the UI offers an undo for: a tick, a pin, "move to
-	// tomorrow". Read the old row first so the toast can send it back.
-	before, priorErr := s.svc.Item(r.Context(), id)
-	prior := ""
-	if p.Status != nil {
-		prior = s.svc.PriorStatus(r.Context(), id)
+		p.StartsAt, p.DateLocal, p.AllDay = &starts, &date, &allDay
 	}
 	item, err := s.svc.PatchItem(r.Context(), id, p)
 	if errors.Is(err, store.ErrNotFound) {
@@ -367,20 +380,20 @@ func (s *Server) apiItemPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"item": item}
-	if prior != "" && prior != item.Status {
+	if p.Status != nil && before.Status != item.Status {
 		// A tick: the UI shows a toast and posts the old status back.
 		out["undo"] = undoOf(http.MethodPost, "/api/v2/items/"+item.ID+"/status",
-			map[string]string{"status": prior})
-	} else if priorErr == nil {
+			map[string]string{"status": before.Status})
+	} else {
 		// A pin or a move: hand back the few fields that changed, so the
 		// same PATCH can undo itself without the toast reconstructing it.
 		back := map[string]any{}
 		if p.Pinned != nil && *p.Pinned != before.Pinned {
 			back["pinned"] = before.Pinned
 		}
-		if p.DateLocal != nil && *p.DateLocal != before.DateLocal {
+		if p.DateLocal != nil && item.DateLocal != before.DateLocal && before.RRule == "" && item.RRule == "" {
 			back["date"] = before.DateLocal
-			back["time"] = clockOf(before, loc)
+			back["time"] = previousClock
 		}
 		if len(back) > 0 {
 			out["undo"] = undoOf(http.MethodPatch, "/api/v2/items/"+item.ID, back)
@@ -589,17 +602,33 @@ func (s *Server) apiHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if query == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"groups": []Group{}})
+	params := r.URL.Query()
+	filter := store.SearchFilter{
+		Text:       strings.TrimSpace(params.Get("q")),
+		CategoryID: params.Get("category"),
+		Status:     params.Get("status"),
+	}
+	if filter.Status != "" && filter.Status != store.StatusOpen && filter.Status != store.StatusDone && filter.Status != store.StatusCancelled {
+		writeAPIError(w, http.StatusBadRequest, "无效的事项状态")
 		return
 	}
-	groups, err := s.svc.Search(r.Context(), query, 100)
+	if raw := params.Get("offset"); raw != "" {
+		offset, err := strconv.Atoi(raw)
+		if err != nil || offset < 0 {
+			writeAPIError(w, http.StatusBadRequest, "无效的搜索位置")
+			return
+		}
+		filter.Offset = offset
+	}
+	groups, more, err := s.svc.Search(r.Context(), filter)
 	if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, "搜索失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"groups": groups, "query": query})
+	if groups == nil {
+		groups = []Group{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"groups": groups, "query": filter.Text, "more": more})
 }
 
 func (s *Server) apiDevices(w http.ResponseWriter, r *http.Request) {

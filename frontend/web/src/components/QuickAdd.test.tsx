@@ -38,9 +38,6 @@ function show(props: Partial<Parameters<typeof QuickAdd>[0]> = {}) {
 describe('QuickAdd', () => {
   beforeEach(() => {
     parse.mockReset();
-    // Every keystroke asks the parser, so there is always a call beyond the
-    // one a test pins: without a default the mock returns undefined and the
-    // component's `.then` throws. Silence is the honest default.
     parse.mockResolvedValue({ title: '', date: '', time: '', rrule: '', tags: [] });
     create.mockReset();
     create.mockResolvedValue({});
@@ -62,8 +59,8 @@ describe('QuickAdd', () => {
     await user.click(screen.getByLabelText('去掉 11月20日'));
 
     expect((field as HTMLInputElement).value).toBe('10:30 站会');
-    await waitFor(() => expect(screen.queryByText('11月20日')).toBeNull());
-    expect(screen.getByText('10:30')).toBeTruthy();
+    expect(await screen.findByText('10:30')).toBeTruthy();
+    expect(screen.queryByText('11月20日')).toBeNull();
   });
 
   it('ignores a slow answer for text that has since changed', async () => {
@@ -80,6 +77,7 @@ describe('QuickAdd', () => {
 
     const field = screen.getByLabelText('添加事项');
     await user.type(field, '明');
+    await waitFor(() => expect(parse).toHaveBeenCalledWith('明'));
     await user.type(field, '天');
 
     // The first keystroke's answer arrives last; it must not put "明天" back.
@@ -132,7 +130,9 @@ describe('QuickAdd', () => {
     await user.type(field, '明天 10:30 站会');
     await waitFor(() => expect(screen.getByText('11月20日')).toBeTruthy());
 
-    await user.type(field, 'x{Enter}');
+    await user.type(field, 'x');
+    await waitFor(() => expect(parse).toHaveBeenCalledWith('明天 10:30 站会x'));
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(create).toHaveBeenCalled());
 
     slow(TAGS);

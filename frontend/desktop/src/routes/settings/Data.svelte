@@ -129,7 +129,7 @@
 
 <div class="stack">
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if note}<p class="note">{note}</p>{/if}
+  {#if note}<p class="notice" role="status">{note}</p>{/if}
 
   <Card title="备份">
     <Row label="现在备份一次" hint="写到本机；开了 iCloud 再抄一份">
@@ -226,56 +226,8 @@
 </div>
 
 <style>
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
   input,
   select {
-    height: var(--ctl);
     max-width: 260px;
-    padding: 0 6px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12px;
-  }
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: var(--ctl);
-    padding: 0 10px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
-    color: var(--fg);
-    font: inherit;
-    font-size: 11.5px;
-    cursor: default;
-  }
-  .btn:hover:not(:disabled) {
-    background: var(--pill);
-  }
-  .btn.danger {
-    color: var(--error);
-  }
-  .btn:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .error {
-    margin: 0;
-    color: var(--error);
-    font-size: 12px;
-  }
-  .note {
-    margin: 0;
-    color: var(--success);
-    font-size: 12px;
   }
 </style>

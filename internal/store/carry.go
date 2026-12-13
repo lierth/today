@@ -205,8 +205,14 @@ func (s *Store) Reorder(ctx context.Context, ids []string, loc *time.Location) e
 
 // RestoreItem undoes a soft delete.
 func (s *Store) RestoreItem(ctx context.Context, id string) (Item, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE items SET deleted_at=NULL, updated_at=?
-		WHERE id=? AND deleted_at IS NOT NULL AND julianday(deleted_at) > julianday(?)`, timeStr(s.Now()), id, timeStr(s.Now().Add(-TrashRetention)))
+	now := s.Now()
+	// The master and its instances share the exact deletion timestamp. An instance
+	// deleted separately must stay in the trash when the series is restored.
+	res, err := s.db.ExecContext(ctx, `WITH target AS MATERIALIZED (
+		SELECT deleted_at FROM items WHERE id = ?1 AND julianday(deleted_at) > julianday(?2)
+	) UPDATE items SET deleted_at = NULL, updated_at = ?3
+		WHERE (id = ?1 OR series_id = ?1) AND deleted_at IN target`,
+		id, timeStr(now.Add(-TrashRetention)), timeStr(now))
 	if err != nil {
 		return Item{}, fmt.Errorf("store: restore item: %w", err)
 	}
@@ -216,12 +222,17 @@ func (s *Store) RestoreItem(ctx context.Context, id string) (Item, error) {
 	return s.Item(ctx, id)
 }
 
+type SearchFilter struct {
+	Text, CategoryID, Status, Today string
+	Offset                          int
+}
+
 // Search matches the title and the note with LIKE. The corpus is one person's
 // todo list, so a scan is fine; if it ever passes a few thousand rows this is
 // the place to add an FTS5 table (SQLite ships with it).
-func (s *Store) Search(ctx context.Context, query string, limit int) ([]Item, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
+func (s *Store) Search(ctx context.Context, filter SearchFilter, limit int) ([]Item, error) {
+	query := strings.TrimSpace(filter.Text)
+	if query == "" && filter.CategoryID == "" && filter.Status == "" {
 		return nil, nil
 	}
 	if limit <= 0 || limit > 200 {
@@ -233,8 +244,11 @@ func (s *Store) Search(ctx context.Context, query string, limit int) ([]Item, er
 	rows, err := s.db.QueryContext(ctx, `SELECT `+itemSelect+` FROM items
 		WHERE deleted_at IS NULL
 		  AND (title LIKE ? ESCAPE '\' OR description LIKE ? ESCAPE '\')
-		ORDER BY date_local DESC, sort_key ASC, created_at DESC
-		LIMIT ?`, pattern, pattern, limit)
+		  AND (? = '' OR COALESCE(category_id, 'none') = ?)
+		  AND (? = '' OR status = ?)
+		ORDER BY ABS(julianday(date_local) - julianday(?)), date_local DESC, sort_key, created_at DESC, id
+		LIMIT ? OFFSET ?`, pattern, pattern, filter.CategoryID, filter.CategoryID,
+		filter.Status, filter.Status, filter.Today, limit, filter.Offset)
 	if err != nil {
 		return nil, fmt.Errorf("store: search: %w", err)
 	}

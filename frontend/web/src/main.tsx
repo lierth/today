@@ -23,6 +23,8 @@ const SettingsPage = lazy(() => import('./routes/SettingsPage'));
 const query = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 15_000 },
+    // The Mac may be reachable over the LAN even when the browser reports offline.
+    mutations: { networkMode: 'always' },
   },
 });
 

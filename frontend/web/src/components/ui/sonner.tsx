@@ -25,14 +25,14 @@ const Toaster = (props: ToasterProps) => (
       info: <InfoIcon className="size-4" />,
       warning: <TriangleAlertIcon className="size-4" />,
       error: <OctagonXIcon className="size-4" />,
-      loading: <Loader2Icon className="size-4 animate-spin" />,
+      loading: <Loader2Icon className="size-4 spinning" />,
     }}
     style={
       {
-        '--normal-bg': 'var(--card)',
+        '--normal-bg': 'var(--popover-bg)',
         '--normal-text': 'var(--fg)',
         '--normal-border': 'var(--line)',
-        '--border-radius': '11px',
+        '--border-radius': 'var(--radius-floating)',
       } as React.CSSProperties
     }
     {...props}

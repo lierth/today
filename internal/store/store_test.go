@@ -380,6 +380,11 @@ func TestSeriesEditSyncsFutureInstances(t *testing.T) {
 		t.Fatalf("tomorrow before edit: %+v err=%v", instances, err)
 	}
 
+	specialNote := "只在这天带资料"
+	id := instances[0].ID
+	if _, err := st.UpdateItem(ctx, id, Patch{Description: &specialNote}, loc); err != nil {
+		t.Fatal(err)
+	}
 	later := time.Date(now.Year(), now.Month(), now.Day(), 10, 30, 0, 0, loc)
 	title := "系列改名"
 	startStr := timeStr(later)
@@ -399,7 +404,7 @@ func TestSeriesEditSyncsFutureInstances(t *testing.T) {
 	}
 	if instances[0].Title != title || instances[0].StartsAt == nil ||
 		instances[0].StartsAt.Format("15:04") != "10:30" ||
-		instances[0].DateLocal != tomorrow {
+		instances[0].DateLocal != tomorrow || instances[0].Description != specialNote {
 		t.Fatalf("instance not synced: %+v", instances[0])
 	}
 
@@ -411,9 +416,39 @@ func TestSeriesEditSyncsFutureInstances(t *testing.T) {
 	if err != nil || len(instances) != 1 {
 		t.Fatalf("tomorrow after rule change: %+v err=%v", instances, err)
 	}
+	if instances[0].ID != id || instances[0].Description != specialNote {
+		t.Fatalf("lost the individual edit when changing the rule: %+v", instances[0])
+	}
+	if _, err := st.UpdateItem(ctx, id, Patch{RRule: &rule}, loc); err == nil {
+		t.Fatal("a generated occurrence should not become another series")
+	}
 	dayAfter := now.AddDate(0, 0, 2).Format(DateLayout)
 	if extra, _ := st.ItemsOn(ctx, dayAfter); len(extra) != 0 {
 		t.Fatalf("COUNT=2 should not reach day after: %+v", extra)
+	}
+	moved := timeStr(later.AddDate(0, 0, 1))
+	if _, err := st.UpdateItem(ctx, master.ID, Patch{StartsAt: &moved, DateLocal: &tomorrow}, loc); err != nil {
+		t.Fatal(err)
+	}
+	for _, day := range []string{tomorrow, dayAfter} {
+		if rows, err := st.ItemsOn(ctx, day); err != nil || len(rows) != 1 {
+			t.Fatalf("moving the series should give one item on %s, got %+v err=%v", day, rows, err)
+		}
+	}
+}
+
+func TestWeeklyEditStartsOnFirstMatchingDay(t *testing.T) {
+	st, loc := openTest(t)
+	ctx := context.Background()
+	start := st.Now() // Thursday
+	item, err := st.CreateItem(ctx, Item{Title: "站会", StartsAt: &start}, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := "FREQ=WEEKLY;BYDAY=MO,WE,FR"
+	edited, err := st.UpdateItem(ctx, item.ID, Patch{RRule: &rule}, loc)
+	if err != nil || edited.DateLocal != "2026-11-20" {
+		t.Fatalf("wanted a Friday start, got %+v, err=%v", edited, err)
 	}
 }
 
@@ -447,6 +482,7 @@ func TestDeletedOccurrenceStaysDeleted(t *testing.T) {
 	if err != nil || len(items) != 0 {
 		t.Fatalf("deleted occurrence came back: %+v err=%v", items, err)
 	}
+	st.SetNow(func() time.Time { return now.Add(time.Second) })
 	if err := st.DeleteItem(ctx, master.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -456,6 +492,15 @@ func TestDeletedOccurrenceStaysDeleted(t *testing.T) {
 	items, err = st.ItemsOn(ctx, dayAfter)
 	if err != nil || len(items) != 0 {
 		t.Fatalf("master delete left instances: %+v err=%v", items, err)
+	}
+	if _, err := st.RestoreItem(ctx, master.ID); err != nil {
+		t.Fatal(err)
+	}
+	if items, err := st.ItemsOn(ctx, dayAfter); err != nil || len(items) != 1 || items[0].SeriesID != master.ID {
+		t.Fatalf("series restore lost a future occurrence: %+v err=%v", items, err)
+	}
+	if items, err := st.ItemsOn(ctx, tomorrow); err != nil || len(items) != 0 {
+		t.Fatalf("series restore brought back a separate deletion: %+v err=%v", items, err)
 	}
 }
 

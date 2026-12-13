@@ -140,6 +140,21 @@ func (it *Item) fillDerived(loc *time.Location, now time.Time) {
 	}
 }
 
+// A weekly rule starts on its first matching weekday, including when an
+// existing standalone item becomes a series.
+func (it *Item) alignWeekday(loc *time.Location) {
+	if it.StartsAt == nil || it.RRule == "" {
+		return
+	}
+	if loc == nil {
+		loc = time.Local
+	}
+	if rec, err := parseRRule(it.RRule, loc); err == nil && len(rec.byDay) > 0 {
+		aligned := occurrence(it.StartsAt.In(loc), rec, 0)
+		it.StartsAt = &aligned
+	}
+}
+
 // CreateItem inserts a new item. ID and timestamps are assigned when empty.
 func (s *Store) CreateItem(ctx context.Context, in Item, loc *time.Location) (Item, error) {
 	if err := ValidateRRule(in.RRule, loc); err != nil {
@@ -159,15 +174,7 @@ func (s *Store) CreateItem(ctx context.Context, in Item, loc *time.Location) (It
 		return Item{}, err
 	}
 	in.CreatedAt, in.UpdatedAt = now, now
-	// A weekly rule with BYDAY starts on its first listed day, not on whatever
-	// weekday the person typed the rule on. Without this, "每周一三五" entered
-	// on a Thursday leaves a Thursday master row and skips the first Friday.
-	if in.StartsAt != nil && in.RRule != "" {
-		if rec, err := parseRRule(in.RRule, loc); err == nil && len(rec.byDay) > 0 {
-			aligned := occurrence(in.StartsAt.In(loc), rec, 0)
-			in.StartsAt = &aligned
-		}
-	}
+	in.alignWeekday(loc)
 	in.fillDerived(loc, now)
 
 	_, err := s.db.ExecContext(ctx, `INSERT INTO items (`+itemCols+`, deleted_at)
@@ -191,8 +198,12 @@ func nullable(s string) any {
 
 // Item loads one live item.
 func (s *Store) Item(ctx context.Context, id string) (Item, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT `+itemSelect+` FROM items
-		WHERE id = ? AND deleted_at IS NULL`, id)
+	return liveItem(s.db.QueryRowContext(ctx, selectLiveItem, id))
+}
+
+const selectLiveItem = `SELECT ` + itemSelect + ` FROM items WHERE id = ? AND deleted_at IS NULL`
+
+func liveItem(row *sql.Row) (Item, error) {
 	it, err := scanItem(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Item{}, ErrNotFound
@@ -294,10 +305,24 @@ type Patch struct {
 
 // UpdateItem applies a patch and returns the fresh row.
 func (s *Store) UpdateItem(ctx context.Context, id string, p Patch, loc *time.Location) (Item, error) {
-	it, err := s.Item(ctx, id)
+	if loc == nil {
+		loc = time.Local
+	}
+	if p.CategoryID != nil {
+		if err := s.validateCategory(ctx, *p.CategoryID); err != nil {
+			return Item{}, err
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Item{}, err
 	}
+	defer tx.Rollback()
+	it, err := liveItem(tx.QueryRowContext(ctx, selectLiveItem, id))
+	if err != nil {
+		return Item{}, err
+	}
+	before := it
 	if p.CategoryID != nil {
 		it.CategoryID = *p.CategoryID
 	}
@@ -345,13 +370,16 @@ func (s *Store) UpdateItem(ctx context.Context, id string, p Patch, loc *time.Lo
 	if err := it.normalize(); err != nil {
 		return Item{}, err
 	}
-	if err := s.validateCategory(ctx, it.CategoryID); err != nil {
-		return Item{}, err
-	}
 	it.UpdatedAt = s.Now()
+	if p.RRule != nil || p.DateLocal != nil {
+		it.alignWeekday(loc)
+	}
 	it.fillDerived(loc, it.UpdatedAt)
 
-	_, err = s.db.ExecContext(ctx, `UPDATE items SET title=?, description=?, all_day=?,
+	if it.SeriesID != "" && (it.RRule != "" || it.DateLocal != before.DateLocal) {
+		return Item{}, errors.New("请在整组中调整日期和重复规则")
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE items SET title=?, description=?, all_day=?,
 		starts_at=?, due_at=?, date_local=?, status=?, pinned=?, rrule=?, series_id=?,
 		sort_key=?, updated_at=?, category_id=? WHERE id = ? AND deleted_at IS NULL`,
 		it.Title, it.Description, boolInt(it.AllDay), nullTime(it.StartsAt),
@@ -361,86 +389,87 @@ func (s *Store) UpdateItem(ctx context.Context, id string, p Patch, loc *time.Lo
 		return Item{}, fmt.Errorf("store: update item: %w", err)
 	}
 
-	// A recurring master owns its future open instances. Keep them in sync so
-	// editing a series does not require touching every occurrence by hand.
-	if it.SeriesID == "" && (it.RRule != "" || p.RRule != nil) {
+	if it.SeriesID == "" && (it.RRule != "" || before.RRule != "") {
 		today := it.UpdatedAt.In(loc).Format(DateLayout)
-		switch {
-		case p.RRule != nil:
-			// Hard-delete future open instances so Materialize can create the
-			// new rule's dates. User-deleted tombstones stay untouched.
-			if _, err := s.db.ExecContext(ctx, `DELETE FROM items
-				WHERE series_id=? AND date_local >= ? AND status='open' AND deleted_at IS NULL`,
-				it.ID, today); err != nil {
-				return Item{}, fmt.Errorf("store: clear series instances: %w", err)
-			}
-			if it.RRule != "" {
-				if _, err := s.Materialize(ctx, loc, it.UpdatedAt, 31); err != nil {
-					return Item{}, err
-				}
-			}
-		case p.Title != nil || p.Description != nil || p.StartsAt != nil || p.AllDay != nil || p.CategoryID != nil:
-			if err := s.syncSeries(ctx, it, today, loc); err != nil {
+		reschedule := before.RRule != it.RRule || before.DateLocal != it.DateLocal
+		if reschedule || p.Title != nil || p.Description != nil || p.StartsAt != nil || p.AllDay != nil || p.CategoryID != nil {
+			if err := syncSeries(ctx, tx, before, it, today, loc, reschedule); err != nil {
 				return Item{}, err
 			}
 		}
 		if p.Status != nil && it.Status == StatusCancelled {
-			if _, err := s.db.ExecContext(ctx, `UPDATE items SET status=?, updated_at=?
+			if _, err := tx.ExecContext(ctx, `UPDATE items SET status=?, updated_at=?
 				WHERE series_id=? AND date_local >= ? AND status='open' AND deleted_at IS NULL`,
 				StatusCancelled, timeStr(it.UpdatedAt), it.ID, today); err != nil {
 				return Item{}, fmt.Errorf("store: cancel series instances: %w", err)
 			}
 		}
 	}
-	return it, nil
+	return it, tx.Commit()
 }
 
-// syncSeries refreshes future open instances from a recurring master while
-// keeping each instance's own date.
-func (s *Store) syncSeries(ctx context.Context, master Item, today string, loc *time.Location) error {
-	if loc == nil {
-		loc = time.Local
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, date_local FROM items
-		WHERE series_id=? AND date_local >= ? AND status='open' AND deleted_at IS NULL`,
-		master.ID, today)
+// Keep individual edits on dates that still match the rule. Only propagate
+// fields actually changed on the master, leaving past and completed rows alone.
+func syncSeries(ctx context.Context, tx *sql.Tx, before, master Item, today string, loc *time.Location, reschedule bool) error {
+	rows, err := tx.QueryContext(ctx, `SELECT `+itemSelect+` FROM items
+		WHERE series_id=? AND date_local >= ? AND status='open' AND deleted_at IS NULL`, master.ID, today)
 	if err != nil {
 		return fmt.Errorf("store: list series instances: %w", err)
 	}
-	type instance struct{ id, date string }
-	var instances []instance
-	for rows.Next() {
-		var in instance
-		if err := rows.Scan(&in.id, &in.date); err != nil {
-			rows.Close()
-			return fmt.Errorf("store: scan series instance: %w", err)
+	instances, err := collectItems(rows)
+	if err != nil {
+		return err
+	}
+	var dates map[string]time.Time
+	if reschedule {
+		dates = make(map[string]time.Time)
+		for _, start := range seriesStarts(master, loc, master.UpdatedAt, 31) {
+			dates[start.Format(DateLayout)] = start
 		}
-		instances = append(instances, in)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("store: list series instances: %w", err)
+	clock := ""
+	if master.StartsAt != nil {
+		next := master.StartsAt.In(loc).Format(time.TimeOnly)
+		if before.StartsAt == nil || before.StartsAt.In(loc).Format(time.TimeOnly) != next || before.AllDay != master.AllDay {
+			clock = next
+		}
 	}
-	for _, in := range instances {
-		var starts any
-		var sortKey int64
-		if !master.AllDay && master.StartsAt != nil {
-			clock := master.StartsAt.In(loc).Format("15:04:05")
-			start, err := time.ParseInLocation("2006-01-02 15:04:05", in.date+" "+clock, loc)
-			if err != nil {
+	for _, it := range instances {
+		if reschedule {
+			if _, keep := dates[it.DateLocal]; !keep {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM items WHERE id=?`, it.ID); err != nil {
+					return err
+				}
 				continue
 			}
-			starts = timeStr(start)
-			sortKey = start.Unix()
-		} else {
-			parsed, _ := time.ParseInLocation(DateLayout, in.date, loc)
-			sortKey = parsed.Unix()
+			delete(dates, it.DateLocal)
 		}
-		if _, err := s.db.ExecContext(ctx, `UPDATE items SET title=?, description=?,
+		if before.Title != master.Title {
+			it.Title = master.Title
+		}
+		if before.Description != master.Description {
+			it.Description = master.Description
+		}
+		if before.CategoryID != master.CategoryID {
+			it.CategoryID = master.CategoryID
+		}
+		if clock != "" {
+			start, err := time.ParseInLocation(DateLayout+" "+time.TimeOnly, it.DateLocal+" "+clock, loc)
+			if err != nil {
+				return err
+			}
+			it.AllDay, it.StartsAt, it.SortKey = master.AllDay, &start, start.Unix()
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE items SET title=?, description=?,
 			all_day=?, starts_at=?, sort_key=?, updated_at=?, category_id=? WHERE id=?`,
-			master.Title, master.Description, boolInt(master.AllDay), starts,
-			sortKey, timeStr(master.UpdatedAt), nullable(master.CategoryID), in.id); err != nil {
+			it.Title, it.Description, boolInt(it.AllDay), nullTime(it.StartsAt),
+			it.SortKey, timeStr(master.UpdatedAt), nullable(it.CategoryID), it.ID); err != nil {
 			return fmt.Errorf("store: sync series instance: %w", err)
+		}
+	}
+	for _, start := range dates {
+		if _, err := insertInstance(ctx, tx, master, start, master.UpdatedAt); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -479,20 +508,18 @@ func (s *Store) SetStatus(ctx context.Context, id, status string) error {
 // generated instances from today onwards; deleting a generated instance
 // affects only that row.
 func (s *Store) DeleteItem(ctx context.Context, id string) error {
-	now := timeStr(s.Now())
-	res, err := s.db.ExecContext(ctx, `UPDATE items SET deleted_at=?, updated_at=?
-		WHERE id = ? AND deleted_at IS NULL`, now, now, id)
+	at := s.Now()
+	// One statement gives the whole deletion the same timestamp, or changes nothing.
+	res, err := s.db.ExecContext(ctx, `WITH target AS MATERIALIZED (
+		SELECT id FROM items WHERE id = ?1 AND deleted_at IS NULL
+	) UPDATE items SET deleted_at = ?2, updated_at = ?2
+		WHERE deleted_at IS NULL AND (id IN target OR (series_id IN target AND date_local >= ?3))`,
+		id, timeStr(at), at.Format(DateLayout))
 	if err != nil {
 		return fmt.Errorf("store: delete item: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
+	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
-	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE items SET deleted_at=?, updated_at=?
-		WHERE series_id = ? AND deleted_at IS NULL AND date_local >= ?`,
-		now, now, id, s.Now().Format(DateLayout)); err != nil {
-		return fmt.Errorf("store: delete series instances: %w", err)
 	}
 	return nil
 }
