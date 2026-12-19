@@ -7,13 +7,18 @@
   interface Props {
     data: SettingsView;
     save: (key: string, value: string) => void | Promise<void>;
+    reload: () => void | Promise<void>;
   }
-  let { data, save }: Props = $props();
+  let { data, save, reload }: Props = $props();
 
   const s = $derived(data.settings);
   const proxyOn = $derived(s['proxy_mode'] === 'on');
+  const currentPort = $derived(data.listen_port ?? '');
 
   let error = $state('');
+  let port = $derived(currentPort);
+  let portBusy = $state(false);
+  let portError = $state('');
 
   async function openHelp() {
     error = '';
@@ -23,10 +28,50 @@
       error = err instanceof Error ? err.message : String(err);
     }
   }
+
+  async function applyPort(event: SubmitEvent) {
+    event.preventDefault();
+    const next = port.trim();
+    if (!next || portBusy) return;
+    portBusy = true;
+    portError = '';
+    try {
+      await Panel.setListenPort(next);
+      await reload();
+    } catch (err) {
+      portError = err instanceof Error ? err.message : String(err);
+    } finally {
+      portBusy = false;
+    }
+  }
 </script>
 
 <div class="stack">
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error || portError}<p class="error" role="alert">{error || portError}</p>{/if}
+  <Card title="本机服务">
+    <Row
+      label="端口"
+      hint={`当前 ${currentPort}${data.listen_note ? '（原端口被占用，已自动换端口）' : ''}。被别的程序占用时可改；改后旧地址立即失效，显示屏需重新配对。`}
+      stacked
+    >
+      <form class="port-form" onsubmit={applyPort}>
+        <input
+          type="text"
+          aria-label="服务端口"
+          autocomplete="off"
+          placeholder="8787"
+          bind:value={port}
+        />
+        <button
+          type="submit"
+          class="btn"
+          disabled={portBusy || port.trim() === currentPort}
+        >
+          {portBusy ? '切换中…' : '应用'}
+        </button>
+      </form>
+    </Row>
+  </Card>
   <Card title="外网访问">
     <Row
       label="通过 Tailscale Funnel 对外开放"
@@ -88,5 +133,14 @@
 <style>
   input {
     max-width: 220px;
+  }
+  .port-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .port-form input {
+    width: 104px;
   }
 </style>

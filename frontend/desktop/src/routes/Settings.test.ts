@@ -4,16 +4,24 @@ import userEvent from '@testing-library/user-event';
 import type { SettingsView } from '../mygo';
 import Settings from './Settings.svelte';
 
-const { settingsData, setSetting, settingsReady, openURL } = vi.hoisted(() => ({
+const { settingsData, setSetting, setListenPort, settingsReady, openURL } = vi.hoisted(() => ({
   settingsData: vi.fn(),
   setSetting: vi.fn(),
+  setListenPort: vi.fn(),
   settingsReady: vi.fn(),
   openURL: vi.fn(),
 }));
 
 vi.mock('mygo-runtime', () => ({ isMyGo: () => true }));
 vi.mock('../mygo', () => ({
-  Panel: { settingsData, setSetting, settingsReady, openURL, discoverBoards: async () => [] },
+  Panel: {
+    settingsData,
+    setSetting,
+    setListenPort,
+    settingsReady,
+    openURL,
+    discoverBoards: async () => [],
+  },
 }));
 vi.mock('../lib/theme', async () => {
   const { writable } = await import('svelte/store');
@@ -34,10 +42,15 @@ beforeEach(() => {
     settings: { open_at_login: 'false' },
     zones: [],
     devices: [],
+    listen_port: '8787',
+    listen_note: '',
   } as unknown as SettingsView;
   settingsData.mockImplementation(async () => structuredClone(data));
   setSetting.mockImplementation(async (key: string, value: string) => {
     data.settings[key] = value;
+  });
+  setListenPort.mockImplementation(async (port: string) => {
+    data.listen_port = port;
   });
 });
 
@@ -123,5 +136,36 @@ describe('settings save', () => {
     await user.click(toggle);
     await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('moves the local server to a custom port from the network tab', async () => {
+    history.replaceState(null, '', '/settings?tab=network');
+    const user = userEvent.setup();
+    render(Settings);
+    const input = (await screen.findByRole('textbox', { name: '服务端口' })) as HTMLInputElement;
+    expect(input.value).toBe('8787');
+    await user.clear(input);
+    await user.type(input, '8899');
+    const apply = screen.getByRole('button', { name: '应用' }) as HTMLButtonElement;
+    await waitFor(() => expect(apply.disabled).toBe(false));
+    await user.click(apply);
+    await waitFor(() => expect(setListenPort).toHaveBeenCalledWith('8899'));
+    await waitFor(() => expect(input.value).toBe('8899'));
+    expect(screen.getByText(/当前 8899/)).toBeTruthy();
+  });
+
+  it('shows a rejected port error and keeps the entered value', async () => {
+    history.replaceState(null, '', '/settings?tab=network');
+    setListenPort.mockRejectedValueOnce(new Error('端口无效：99999'));
+    const user = userEvent.setup();
+    render(Settings);
+    const input = (await screen.findByRole('textbox', { name: '服务端口' })) as HTMLInputElement;
+    await user.clear(input);
+    await user.type(input, '99999');
+    await user.click(screen.getByRole('button', { name: '应用' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('端口无效：99999');
+    expect(input.value).toBe('99999');
+    expect(data.listen_port).toBe('8787');
   });
 });

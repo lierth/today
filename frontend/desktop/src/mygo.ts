@@ -110,6 +110,8 @@ export interface SettingsView {
   funnel_action: string;
   local_net: string;
   proxy_summary: string;
+  listen_port: string;
+  listen_note: string;
   data_root: string;
   data_note: string;
   /**
@@ -309,6 +311,12 @@ export const Panel = {
    * op log stays out of it (ops only dedupe device acknowledgements).
    */
   setDone: bind<[string, boolean], void>("Panel.SetDone", (id: string, done: boolean) => [id, done]),
+  /**
+   * SetListenPort moves the local server to another port and persists it in
+   * config.json, so a conflict with another service can be fixed from the
+   * settings window without editing files by hand.
+   */
+  setListenPort: bind<[string], void>("Panel.SetListenPort", (port: string) => [port]),
   /**
    * SetSetting writes one key through the server, so the tray menu rebuilds and
    * the hooks (login item, funnel, local network) run exactly as from the page.

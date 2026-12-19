@@ -82,6 +82,8 @@ type SettingsView struct {
 	FunnelAction string            `json:"funnel_action"`
 	LocalNet     string            `json:"local_net"`
 	ProxySummary string            `json:"proxy_summary"`
+	ListenPort   string            `json:"listen_port"`
+	ListenNote   string            `json:"listen_note"`
 	DataRoot     string            `json:"data_root"`
 	DataNote     string            `json:"data_note"`
 	// SourceURL is the project page, built from the repository the release
@@ -155,7 +157,9 @@ func (p *Panel) SettingsData(ctx context.Context) (SettingsView, error) {
 		Funnel:   string(funnel), FunnelDetail: detail, FunnelAction: action,
 		LocalNet:     localNet,
 		ProxySummary: srv.ProxySummary(ctx),
-		DataRoot:     p.h.srv.Store().Path(), DataNote: p.h.srv.BindNote(),
+		ListenPort:   srv.ListenLabel(),
+		ListenNote:   srv.BindNote(),
+		DataRoot:     p.h.srv.Store().Path(), DataNote: srv.DataNote(),
 		SourceURL: sourceURL(),
 	}, nil
 }
@@ -186,6 +190,20 @@ func (p *Panel) SetSetting(ctx context.Context, key, value string) error {
 		return errNoHost
 	}
 	if err := p.h.srv.SetSetting(ctx, key, value); err != nil {
+		return err
+	}
+	p.h.kick()
+	return nil
+}
+
+// SetListenPort moves the local server to another port and persists it in
+// config.json, so a conflict with another service can be fixed from the
+// settings window without editing files by hand.
+func (p *Panel) SetListenPort(ctx context.Context, port string) error {
+	if p == nil || p.h == nil || p.h.srv == nil {
+		return errNoHost
+	}
+	if err := p.h.srv.SetListenAddr(port); err != nil {
 		return err
 	}
 	p.h.kick()

@@ -4,9 +4,11 @@ import (
 	"context"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -246,5 +248,60 @@ func TestPanelVersion(t *testing.T) {
 	cfg := p.Version()
 	if cfg.Version != "9.9.9" || !cfg.Dev {
 		t.Fatalf("version = %+v, want 9.9.9 dev", cfg)
+	}
+}
+
+// The settings window moves the server to another port when the default one
+// collides with another service; the field must report the live port and an
+// invalid value must leave the listener where it was.
+func TestPanelChangesListenPort(t *testing.T) {
+	_, panel, _ := newPanelEnv(t)
+	ctx := context.Background()
+	t.Cleanup(func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = panel.h.srv.Shutdown(sctx)
+	})
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	view, err := panel.SettingsData(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.ListenPort == port {
+		t.Skipf("kernel handed back the current port %s", port)
+	}
+	if err := panel.SetListenPort(ctx, port); err != nil {
+		t.Fatalf("SetListenPort(%q): %v", port, err)
+	}
+	view, err = panel.SettingsData(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.ListenPort != port || view.ListenNote != "" {
+		t.Fatalf("after change: port=%q note=%q, want %q and no note", view.ListenPort, view.ListenNote, port)
+	}
+	resp, err := (&http.Client{Timeout: 2 * time.Second}).Get("http://127.0.0.1:" + port + "/healthz")
+	if err != nil {
+		t.Fatalf("new port unreachable: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("healthz on new port: %d", resp.StatusCode)
+	}
+
+	if err := panel.SetListenPort(ctx, "99999"); err == nil {
+		t.Fatal("invalid port was accepted")
+	}
+	if got := panel.h.srv.Port(); got != port {
+		t.Fatalf("failed change moved listener to %q, want %q", got, port)
 	}
 }

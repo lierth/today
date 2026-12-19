@@ -321,6 +321,10 @@ func (s *Server) BindNote() string {
 	return s.bindNote
 }
 
+// DataNote explains a failed or conflicting data-directory migration; empty
+// when the layout is normal.
+func (s *Server) DataNote() string { return s.cfg.Paths.DataNote }
+
 func (s *Server) listen(addr string, fallback bool) error {
 	ln, err := listenTCP(addr)
 	var bindNote string

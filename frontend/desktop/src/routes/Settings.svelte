@@ -197,7 +197,7 @@
         {#if tab === 'general'}<General {data} {save} />
         {:else if tab === 'devices'}<Devices {data} reload={load} />
         {:else if tab === 'display'}<Display {data} {save} />
-        {:else if tab === 'network'}<Network {data} {save} />
+        {:else if tab === 'network'}<Network {data} {save} reload={load} />
         {:else if tab === 'data'}<Data {data} reload={load} />
         {:else}<About {data} {save} reload={load} />{/if}
       </fieldset>
