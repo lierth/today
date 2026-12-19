@@ -79,8 +79,10 @@ func Next(cur State, ev Event) Transition {
 	switch ev.Kind {
 	case EventCheck:
 		switch cur {
-		case StateIdle, StateAvailable, StateReady, StateFailed:
+		case StateIdle, StateAvailable, StateFailed:
 			return Transition{State: StateChecking, Note: "正在检查更新…"}
+		case StateReady:
+			return Transition{State: cur, Note: "更新已就绪，退出时安装"}
 		}
 		return Transition{State: cur, Note: "已有一次检查在进行"}
 	case EventAvailable:
@@ -160,8 +162,15 @@ var ErrNotReady = errors.New("release: no verified update to install")
 
 // Timing constants the host uses. They are here so the cadence is one place.
 const (
-	FirstCheckAfter = 5 * time.Minute
+	FirstCheckAfter = 15 * time.Second
 	CheckInterval   = 6 * time.Hour
+	// FailedCheckRetry is how soon a failed automatic check retries. A proxy
+	// or network down at launch should not hide updates for six hours.
+	FailedCheckRetry = 30 * time.Minute
+	// AutoDownloadPoll is how often an available update re-checks whether the
+	// person is away on mains power. A one-shot check at the end of the update
+	// check would miss the update whenever they were still at the Mac.
+	AutoDownloadPoll = time.Minute
 	// InstallWait bounds how long the replacement script waits for the old
 	// process to exit.
 	InstallWait = 30 * time.Second

@@ -55,11 +55,13 @@ type BackupRow struct {
 
 // UpdateView is what the about tab shows about updates.
 type UpdateView struct {
-	Version  string `json:"version"`
-	Status   string `json:"status"`
-	Latest   string `json:"latest"`
-	URL      string `json:"url"`
-	Updating bool   `json:"updating"`
+	Version   string `json:"version"`
+	Status    string `json:"status"`
+	Latest    string `json:"latest"`
+	URL       string `json:"url"`
+	Updating  bool   `json:"updating"`
+	Ready     bool   `json:"ready"`
+	LastCheck string `json:"last_check"`
 }
 
 // SettingsView is the whole settings payload. One call because the window
@@ -138,11 +140,13 @@ func (p *Panel) SettingsData(ctx context.Context) (SettingsView, error) {
 	state := p.h.updater.State
 	updating := state == release.StateChecking || state == release.StateDownloading ||
 		state == release.StateVerifying || state == release.StateInstalling
+	ready := state == release.StateReady
 	latest, updateURL := "", ""
 	if state == release.StateAvailable || state == release.StateDownloading ||
 		state == release.StateVerifying || state == release.StateReady {
 		latest, updateURL = p.h.updater.Version, p.h.updater.PageURL
 	}
+	lastCheck := formatCheckTime(p.h.updater.LastCheck)
 	p.h.mu.Unlock()
 	return SettingsView{
 		Version: Version, Dev: p.h.dev, Settings: settings,
@@ -150,7 +154,7 @@ func (p *Panel) SettingsData(ctx context.Context) (SettingsView, error) {
 		LastLocal: status.LastLocal, LastCloud: status.LastCloud, CloudOn: status.CloudOn,
 		Update: UpdateView{
 			Version: Version, Status: p.h.updateStatus(), Latest: latest,
-			URL: updateURL, Updating: updating,
+			URL: updateURL, Updating: updating, Ready: ready, LastCheck: lastCheck,
 		},
 		Firmware: fw,
 		Zones:    srv.ZoneChoices(ctx),
@@ -170,6 +174,25 @@ func sourceURL() string {
 		return ""
 	}
 	return "https://github.com/" + ReleaseRepo
+}
+
+// formatCheckTime prints the last update check in local time: "今天 09:30" on
+// the current day, and a full date for older results.
+func formatCheckTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	now := time.Now()
+	if sameDay(t, now) {
+		return "今天 " + t.Format("15:04")
+	}
+	return t.Format("2006-01-02 15:04")
+}
+
+func sameDay(a, b time.Time) bool {
+	y1, m1, d1 := a.Date()
+	y2, m2, d2 := b.Date()
+	return y1 == y2 && m1 == m2 && d1 == d2
 }
 
 func byteSize(n int64) string {

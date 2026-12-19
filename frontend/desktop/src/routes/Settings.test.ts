@@ -4,13 +4,16 @@ import userEvent from '@testing-library/user-event';
 import type { SettingsView } from '../mygo';
 import Settings from './Settings.svelte';
 
-const { settingsData, setSetting, setListenPort, settingsReady, openURL } = vi.hoisted(() => ({
-  settingsData: vi.fn(),
-  setSetting: vi.fn(),
-  setListenPort: vi.fn(),
-  settingsReady: vi.fn(),
-  openURL: vi.fn(),
-}));
+const { settingsData, setSetting, setListenPort, checkUpdate, downloadUpdate, settingsReady, openURL } =
+  vi.hoisted(() => ({
+    settingsData: vi.fn(),
+    setSetting: vi.fn(),
+    setListenPort: vi.fn(),
+    checkUpdate: vi.fn(),
+    downloadUpdate: vi.fn(),
+    settingsReady: vi.fn(),
+    openURL: vi.fn(),
+  }));
 
 vi.mock('mygo-runtime', () => ({ isMyGo: () => true }));
 vi.mock('../mygo', () => ({
@@ -18,6 +21,8 @@ vi.mock('../mygo', () => ({
     settingsData,
     setSetting,
     setListenPort,
+    checkUpdate,
+    downloadUpdate,
     settingsReady,
     openURL,
     discoverBoards: async () => [],
@@ -36,6 +41,17 @@ vi.mock('../lib/theme', async () => {
 let data: SettingsView;
 beforeEach(() => {
   vi.clearAllMocks();
+  if (!window.matchMedia) {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+    });
+  }
   history.replaceState(null, '', '/settings');
   data = {
     version: '0.2.2',
@@ -44,6 +60,15 @@ beforeEach(() => {
     devices: [],
     listen_port: '8787',
     listen_note: '',
+    update: {
+      version: '0.2.2',
+      status: '',
+      latest: '',
+      url: '',
+      updating: false,
+      ready: false,
+      last_check: '',
+    },
   } as unknown as SettingsView;
   settingsData.mockImplementation(async () => structuredClone(data));
   setSetting.mockImplementation(async (key: string, value: string) => {
@@ -167,5 +192,60 @@ describe('settings save', () => {
     expect(alert.textContent).toContain('端口无效：99999');
     expect(input.value).toBe('99999');
     expect(data.listen_port).toBe('8787');
+  });
+
+  it('shows the persisted last check time and result in the about tab', async () => {
+    history.replaceState(null, '', '/settings?tab=about');
+    data.update = {
+      version: '0.5.1',
+      status: '已是最新版本',
+      latest: '',
+      url: '',
+      updating: false,
+      ready: false,
+      last_check: '今天 09:30',
+    };
+    render(Settings);
+    expect(await screen.findByText('已是最新版本')).toBeTruthy();
+    expect(screen.getByText('今天 09:30')).toBeTruthy();
+  });
+
+  it('refreshes the about tab after a manual update check', async () => {
+    history.replaceState(null, '', '/settings?tab=about');
+    checkUpdate.mockImplementationOnce(async () => {
+      data.update = {
+        version: '0.5.1',
+        status: '发现新版本 v0.5.2',
+        latest: 'v0.5.2',
+        url: 'https://example.com/release',
+        updating: false,
+        ready: false,
+        last_check: '今天 09:31',
+      };
+    });
+    const user = userEvent.setup();
+    render(Settings);
+    await user.click(await screen.findByRole('button', { name: '检查更新' }));
+    await waitFor(() => expect(checkUpdate).toHaveBeenCalledOnce());
+    expect(await screen.findByText('发现新版本 v0.5.2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '下载' })).toBeTruthy();
+  });
+
+  it('locks the check button and hides download once an update is ready', async () => {
+    history.replaceState(null, '', '/settings?tab=about');
+    data.update = {
+      version: '0.5.1',
+      status: '更新 v0.5.2 已就绪，重启即可',
+      latest: 'v0.5.2',
+      url: 'https://example.com/release',
+      updating: false,
+      ready: true,
+      last_check: '今天 09:32',
+    };
+    render(Settings);
+    const button = (await screen.findByRole('button', { name: '检查更新' })) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: '下载' })).toBeNull();
+    expect(screen.getByText(/更新已下载/)).toBeTruthy();
   });
 });

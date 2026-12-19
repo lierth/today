@@ -11,7 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"today/internal/release"
@@ -204,6 +206,95 @@ func TestDefaultUpdateFeed(t *testing.T) {
 	if got := defaultUpdateFeed(); got != want {
 		t.Fatalf("got %q", got)
 	}
+}
+
+// The first automatic check runs soon after launch, but a recent manual check
+// or a quick restart waits out the rest of the six-hour interval.
+func TestAutoCheckDelay(t *testing.T) {
+	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	if got := autoCheckDelay(time.Time{}, false, now); got != release.FirstCheckAfter {
+		t.Fatalf("first check delay = %v, want %v", got, release.FirstCheckAfter)
+	}
+	recent := now.Add(-time.Hour)
+	if got := autoCheckDelay(recent, false, now); got != release.CheckInterval-time.Hour {
+		t.Fatalf("recent check delay = %v", got)
+	}
+	if got := autoCheckDelay(recent, true, now); got != release.FirstCheckAfter {
+		t.Fatalf("failed check retry delay = %v", got)
+	}
+	old := now.Add(-release.CheckInterval - time.Minute)
+	if got := autoCheckDelay(old, false, now); got != release.FirstCheckAfter {
+		t.Fatalf("overdue check delay = %v", got)
+	}
+	future := now.Add(time.Hour)
+	if got := autoCheckDelay(future, false, now); got != release.FirstCheckAfter {
+		t.Fatalf("backwards clock delay = %v", got)
+	}
+}
+
+// Scheduled checks must not discard a verified update or re-query the feed
+// inside the interval.
+func TestAutoCheckSkipsReadyAndRecentChecks(t *testing.T) {
+	h := New(nil, true, quietLogger())
+	h.settings = map[string]string{"update_feed": "http://example.invalid/latest"}
+	h.updater.State = release.StateReady
+	h.updater.LastCheck = time.Now().Add(-release.CheckInterval - time.Hour)
+	h.autoCheck()
+	if h.updater.State != release.StateReady {
+		t.Fatalf("auto check replaced ready state with %s", h.updater.State)
+	}
+	h.updater.State = release.StateIdle
+	h.updater.LastCheck = time.Now()
+	h.autoCheck()
+	if h.updater.State != release.StateIdle {
+		t.Fatalf("auto check ignored the recent check time: %s", h.updater.State)
+	}
+}
+
+// Turning on auto download keeps watching an available release while the
+// person is still at the Mac, and starts the download once they are idle on AC.
+func TestAutoDownloadWaitsForIdleOnAC(t *testing.T) {
+	h, _, _ := newPanelEnv(t)
+	h.settings = map[string]string{"update_auto_download": "true"}
+	h.updater.State = release.StateAvailable
+	h.updater.Version = "v99.0.0"
+	t.Cleanup(h.cancelAutoDownloadWatch)
+
+	oldIdle, oldAC, oldPoll := release.ReadIdle, release.ReadAC, autoDownloadPoll
+	t.Cleanup(func() {
+		release.ReadIdle, release.ReadAC, autoDownloadPoll = oldIdle, oldAC, oldPoll
+	})
+	autoDownloadPoll = 5 * time.Millisecond
+	var idle atomic.Bool
+	release.ReadIdle = func() (time.Duration, bool) {
+		if idle.Load() {
+			return 20 * time.Minute, true
+		}
+		return time.Minute, true
+	}
+	release.ReadAC = func() bool { return true }
+
+	h.scheduleAutoDownload("v99.0.0")
+	time.Sleep(20 * time.Millisecond)
+	h.mu.Lock()
+	state := h.updater.State
+	h.mu.Unlock()
+	if state != release.StateAvailable {
+		t.Fatalf("downloaded while the person was active: %s", state)
+	}
+
+	idle.Store(true)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		h.mu.Lock()
+		state, errText := h.updater.State, h.updater.Err
+		h.mu.Unlock()
+		if state == release.StateFailed && errText == "没有可下载的版本" {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("idle watcher never started the download")
 }
 
 func TestUpdateMenuKeepsDetailsOutOfItsWidth(t *testing.T) {

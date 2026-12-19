@@ -13,7 +13,6 @@
 
   let error = $state('');
   let busy = $state(false);
-  let ready = $state('');
 
   async function check() {
     busy = true;
@@ -37,16 +36,6 @@
       error = err instanceof Error ? err.message : String(err);
     }
   }
-
-  $effect(() => {
-    void (async () => {
-      try {
-        ready = await Panel.pendingUpdateNote();
-      } catch {
-        ready = '';
-      }
-    })();
-  });
 
   const update = $derived(data.update);
   const newer = $derived(update.latest !== '' && update.latest !== data.version);
@@ -72,25 +61,35 @@
       </div>
     </div>
     <span class="grow"></span>
-    <button type="button" class="btn" onclick={check} disabled={busy || update.updating}>
+    <button
+      type="button"
+      class="btn"
+      onclick={check}
+      disabled={busy || update.updating || update.ready}
+    >
       {busy ? '检查中…' : '检查更新'}
     </button>
   </div>
 
   <Card title="更新">
     <Row label="上次检查" hint={update.status || '还没检查过'} stacked>
-      {#if update.latest}
-        <span class="latest">最新 {update.latest}</span>
+      {#if update.last_check}
+        <span class="latest">{update.last_check}</span>
       {/if}
     </Row>
-    {#if newer}
+    {#if newer && !update.ready}
       <Row label="有新版本 {update.latest}" hint="下载后退出 Today 时安装" stacked>
-        <button type="button" class="btn primary" onclick={download} disabled={update.updating}>
+        <button
+          type="button"
+          class="btn primary"
+          onclick={download}
+          disabled={update.updating}
+        >
           {update.updating ? '下载中…' : '下载'}
         </button>
       </Row>
     {/if}
-    {#if ready}
+    {#if update.ready}
       <Row label="更新已下载" hint="退出 Today 时安装，下次打开就是新版" stacked />
     {/if}
     <Row label="更新源" hint="GitHub Releases 或自建地址">
@@ -164,6 +163,7 @@
     font-variant-numeric: tabular-nums;
   }
   input {
-    max-width: 220px;
+    width: 360px;
+    max-width: 58%;
   }
 </style>

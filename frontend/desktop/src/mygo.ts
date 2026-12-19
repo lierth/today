@@ -169,6 +169,8 @@ export interface UpdateView {
   latest: string;
   url: string;
   updating: boolean;
+  ready: boolean;
+  last_check: string;
 }
 
 // ---- Services ----

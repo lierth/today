@@ -48,6 +48,12 @@ type updater struct {
 	Staged      string // extraction directory
 	Ready       string // verified .app inside Staged
 	Dir         string // ~/Library/Caches/Today/updates/<version>
+
+	// LastCheck and LastResult persist the outcome of the most recent check,
+	// so "上次检查" means the last time this app actually asked the feed rather
+	// than "since launch".
+	LastCheck  time.Time
+	LastResult string
 }
 
 // updateCacheRoot is the parent of every staged download.
@@ -215,23 +221,38 @@ func (h *Host) applyUpdateEvent(ev release.Event) release.Transition {
 // verify, stage. It runs in a goroutine; every failure lands in the machine
 // with the reason kept for the menu and the log.
 func (h *Host) beginUpdate() {
+	h.mu.Lock()
+	cur := h.updater.State
+	h.mu.Unlock()
+	// A check while a download or a verified update is in flight would throw
+	// away work that is already done; the state machine would also reject the
+	// event, but guarding before the goroutine keeps a second check from racing.
+	if cur == release.StateChecking || cur == release.StateDownloading ||
+		cur == release.StateVerifying || cur == release.StateReady ||
+		cur == release.StateInstalling {
+		return
+	}
 	if res := h.applyUpdateEvent(release.Event{Kind: release.EventCheck}); res.State != release.StateChecking {
 		return
 	}
 	go func() {
-		settings := h.setting("update_feed")
-		if settings == "" {
-			h.applyUpdateEvent(release.Event{Kind: release.EventFail, Reason: "还没有配置更新源"})
+		feed := h.setting("update_feed")
+		if feed == "" {
+			const reason = "还没有配置更新源"
+			h.recordCheckResult(reason)
+			h.applyUpdateEvent(release.Event{Kind: release.EventFail, Reason: reason})
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		data, err := fetchReleaseInfo(ctx, h.srv.OutboundAPIClient(), settings)
+		data, err := fetchReleaseInfo(ctx, h.srv.OutboundAPIClient(), feed)
 		if err != nil {
+			h.recordCheckResult("检查失败：" + err.Error())
 			h.applyUpdateEvent(release.Event{Kind: release.EventFail, Reason: err.Error()})
 			return
 		}
 		if !release.IsNewer(data.Version, Version, false) {
+			h.recordCheckResult("已是最新版本")
 			h.applyUpdateEvent(release.Event{Kind: release.EventNone})
 			h.notify("Today 已是最新版本", "当前 "+Version+"。")
 			return
@@ -240,6 +261,7 @@ func (h *Host) beginUpdate() {
 			release.CompareVersions(skip, data.Version) >= 0 {
 			// The person said "skip this one": stay quiet until a newer
 			// release appears, not just until the next check.
+			h.recordCheckResult("已跳过 " + data.Version)
 			h.applyUpdateEvent(release.Event{Kind: release.EventNone})
 			return
 		}
@@ -251,15 +273,150 @@ func (h *Host) beginUpdate() {
 		h.updater.Asset = data.AssetName
 		h.updater.Firmware, h.updater.FirmwareURL = data.FirmwareName, data.FirmwareURL
 		h.mu.Unlock()
+		h.recordCheckResult("发现新版本 " + data.Version)
 		h.applyUpdateEvent(release.Event{Kind: release.EventAvailable, Version: data.Version})
 		h.notify("Today "+data.Version+" 可用", "菜单栏里可以下载并安装。")
 
-		// With update_auto_download on, and only when the person is away and
-		// the Mac is on mains power, keep going without a click.
-		if h.setting("update_auto_download") == "true" && idleNow() {
-			h.downloadUpdate()
+		// With update_auto_download on, download when the person is away on
+		// mains power. If they are still at the Mac, keep watching: the next
+		// check is six hours away, so a one-shot decision would never fire.
+		if h.setting("update_auto_download") == "true" {
+			h.scheduleAutoDownload(data.Version)
 		}
 	}()
+}
+
+// recordCheckResult stores the last completed check outcome in memory and in
+// the settings table, so the about tab still says "上次检查" after a restart.
+func (h *Host) recordCheckResult(result string) {
+	now := time.Now()
+	h.mu.Lock()
+	h.updater.LastCheck = now
+	h.updater.LastResult = result
+	h.mu.Unlock()
+	if h.srv == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := h.srv.UpdateSettings(ctx, map[string]string{
+		"update_last_check":  strconv.FormatInt(now.Unix(), 10),
+		"update_last_result": result,
+	}); err != nil && h.log != nil {
+		h.log.Printf("host: update check state: %v", err)
+	}
+}
+
+// seedUpdateState restores the last check time and result saved in settings.
+func (h *Host) seedUpdateState(settings map[string]string) {
+	var last time.Time
+	if sec, err := strconv.ParseInt(settings["update_last_check"], 10, 64); err == nil && sec > 0 {
+		last = time.Unix(sec, 0)
+	}
+	h.mu.Lock()
+	h.updater.LastCheck = last
+	h.updater.LastResult = settings["update_last_result"]
+	h.mu.Unlock()
+}
+
+// autoDownloadPoll is a variable so the watcher test does not wait a minute.
+var autoDownloadPoll = release.AutoDownloadPoll
+
+// scheduleAutoDownload starts the one background watcher that downloads an
+// available release once the user has been idle on AC power. Any state change,
+// turning the setting off, or quitting ends the watch.
+func (h *Host) scheduleAutoDownload(version string) {
+	if h.setting("update_auto_download") != "true" {
+		return
+	}
+	if idleNow() {
+		h.downloadUpdate()
+		return
+	}
+	h.mu.Lock()
+	if h.idleWatch != nil {
+		h.mu.Unlock()
+		return
+	}
+	stop := make(chan struct{})
+	h.idleWatch = stop
+	h.mu.Unlock()
+	go func() {
+		t := time.NewTicker(autoDownloadPoll)
+		defer t.Stop()
+		defer func() {
+			h.mu.Lock()
+			if h.idleWatch == stop {
+				h.idleWatch = nil
+			}
+			h.mu.Unlock()
+		}()
+		for {
+			select {
+			case <-h.done:
+				return
+			case <-stop:
+				return
+			case <-t.C:
+				if h.setting("update_auto_download") != "true" {
+					return
+				}
+				h.mu.Lock()
+				state, current := h.updater.State, h.updater.Version
+				h.mu.Unlock()
+				if state != release.StateAvailable || current != version {
+					return
+				}
+				if idleNow() {
+					h.downloadUpdate()
+					return
+				}
+			}
+		}
+	}()
+}
+
+// cancelAutoDownloadWatch ends the idle watcher, if one is running.
+func (h *Host) cancelAutoDownloadWatch() {
+	h.mu.Lock()
+	stop := h.idleWatch
+	h.idleWatch = nil
+	h.mu.Unlock()
+	if stop != nil {
+		close(stop)
+	}
+}
+
+// maybeScheduleAutoDownload resumes the watcher when the setting is switched on
+// while an update is already waiting for download.
+func (h *Host) maybeScheduleAutoDownload() {
+	h.mu.Lock()
+	state, version := h.updater.State, h.updater.Version
+	h.mu.Unlock()
+	if state == release.StateAvailable && version != "" {
+		h.scheduleAutoDownload(version)
+	}
+}
+
+// onUpdateFeedChanged makes a new feed take effect right away instead of at the
+// next six-hour tick. A download or a verified update is left alone; an
+// available result from the old feed is discarded first.
+func (h *Host) onUpdateFeedChanged(feed string) {
+	h.cancelAutoDownloadWatch()
+	h.mu.Lock()
+	state := h.updater.State
+	h.mu.Unlock()
+	switch state {
+	case release.StateChecking, release.StateDownloading, release.StateVerifying,
+		release.StateReady, release.StateInstalling:
+		return
+	case release.StateAvailable:
+		h.applyUpdateEvent(release.Event{Kind: release.EventReset})
+	}
+	if strings.TrimSpace(feed) == "" {
+		return
+	}
+	h.beginUpdate()
 }
 
 func clipNotes(body string) string {
@@ -673,29 +830,74 @@ func (h *Host) maybeCleanOldBundle() {
 	}
 }
 
-// updateLoop is the 5-minute-then-6-hour cadence.
+// updateLoop checks soon after launch, then every six hours. The persisted
+// last-check time keeps a quick restart from hammering the feed; resuming from
+// sleep calls autoCheck directly when the interval has passed.
 func (h *Host) updateLoop() {
 	h.ensureUpdateFeed()
-	select {
-	case <-h.done:
-		return
-	case <-time.After(release.FirstCheckAfter):
-	}
-	if h.setting("update_feed") != "" && h.setting("update_auto_check") != "false" {
-		h.beginUpdate()
-	}
-	t := time.NewTicker(release.CheckInterval)
-	defer t.Stop()
+	timer := time.NewTimer(h.nextUpdateDelay())
+	defer timer.Stop()
 	for {
 		select {
 		case <-h.done:
 			return
-		case <-t.C:
-			if h.setting("update_feed") != "" && h.setting("update_auto_check") != "false" {
-				h.beginUpdate()
-			}
+		case <-timer.C:
+			h.autoCheck()
+			timer.Reset(h.nextUpdateDelay())
 		}
 	}
+}
+
+// nextUpdateDelay returns the time to wait before the first automatic check.
+// If the app checked manually or was restarted shortly before, wait out the
+// rest of the interval instead of firing another request right away.
+func (h *Host) nextUpdateDelay() time.Duration {
+	h.mu.Lock()
+	last, failed := h.updater.LastCheck, strings.HasPrefix(h.updater.LastResult, "检查失败")
+	h.mu.Unlock()
+	return autoCheckDelay(last, failed, time.Now())
+}
+
+func autoCheckDelay(last time.Time, failed bool, now time.Time) time.Duration {
+	if last.IsZero() {
+		return release.FirstCheckAfter
+	}
+	interval := release.CheckInterval
+	if failed {
+		interval = release.FailedCheckRetry
+	}
+	wait := interval - now.Sub(last)
+	if wait > interval {
+		// The clock moved backwards; check soon rather than sleeping forever.
+		return release.FirstCheckAfter
+	}
+	if wait < release.FirstCheckAfter {
+		return release.FirstCheckAfter
+	}
+	return wait
+}
+
+// autoCheck runs a scheduled check only when automatic checks are on, the
+// feed is configured, the interval has elapsed, and no update is in progress.
+func (h *Host) autoCheck() {
+	if h.setting("update_feed") == "" || h.setting("update_auto_check") == "false" {
+		return
+	}
+	h.mu.Lock()
+	state, last := h.updater.State, h.updater.LastCheck
+	failed := strings.HasPrefix(h.updater.LastResult, "检查失败")
+	h.mu.Unlock()
+	if state != "" && state != release.StateIdle && state != release.StateFailed {
+		return
+	}
+	interval := release.CheckInterval
+	if failed {
+		interval = release.FailedCheckRetry
+	}
+	if !last.IsZero() && time.Since(last) < interval {
+		return
+	}
+	h.beginUpdate()
 }
 
 // updateStatus is what the settings card shows.
@@ -704,6 +906,9 @@ func (h *Host) updateStatus() string {
 	defer h.mu.Unlock()
 	switch h.updater.State {
 	case release.StateIdle, "":
+		if h.updater.LastResult != "" {
+			return h.updater.LastResult
+		}
 		return h.updater.CheckResult
 	case release.StateChecking:
 		return "正在检查更新…"
@@ -718,5 +923,3 @@ func (h *Host) updateStatus() string {
 	}
 	return string(h.updater.State)
 }
-
-var _ = strconv.Itoa

@@ -123,4 +123,4 @@ Release 附件包括 Apple Silicon 的 `Today-<版本>.dmg`、App ZIP、OTA 固�
 
 只在本地打包完整产物时使用 `ALLOW_UNSIGNED_RELEASE=1 scripts/release.sh <版本>`；本地脚本不会上传。配置签名时的参数以脚本开头的说明为准。
 
-自动更新需要 `TODAY_RELEASE_KEY` / `TODAY_RELEASE_KEY_FILE` 和匹配的 `TODAY_RELEASE_PUBLIC_KEY`，先验 ed25519 签名，再校验 SHA256；未配置公钥的构建不自动安装更新。私钥、证书和凭据不得入库。Apple Developer ID 签名和公证为可选发布方式；ad-hoc 签名无法提供跨构建稳定的签名身份。
+自动更新需要 `TODAY_RELEASE_KEY` / `TODAY_RELEASE_KEY_FILE` 和匹配的 `TODAY_RELEASE_PUBLIC_KEY`，先验 ed25519 签名，再校验 SHA256；未配置公钥的构建不自动安装更新。私钥、证书和凭据不得入库。Apple Developer ID 签名和公证为可选发布方式；ad-hoc 签名无法提供跨构建稳定的签名身份。发布脚本会把 `TODAY_RELEASE_REPO`、CI 的 `GITHUB_REPOSITORY` 或当前 `origin` 远端写入构建，用于默认更新源；本地构建也会默认检查该仓库的 Releases。

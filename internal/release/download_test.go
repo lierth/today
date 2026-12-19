@@ -263,13 +263,17 @@ func TestStateMachine(t *testing.T) {
 }
 
 // A failed check from the tray is allowed again immediately; a check while one
-// is in flight is refused.
+// is in flight is refused; a verified update waiting to install is never thrown
+// away by another check.
 func TestCheckCoalesces(t *testing.T) {
 	if got := Next(StateChecking, Event{Kind: EventCheck}); got.State != StateChecking {
 		t.Fatalf("second check moved to %s", got.State)
 	}
 	if got := Next(StateFailed, Event{Kind: EventCheck}); got.State != StateChecking {
 		t.Fatalf("retry after failure moved to %s", got.State)
+	}
+	if got := Next(StateReady, Event{Kind: EventCheck}); got.State != StateReady {
+		t.Fatalf("check discarded a ready update: %s", got.State)
 	}
 }
 

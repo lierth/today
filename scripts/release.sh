@@ -37,9 +37,22 @@ OUT="dist/release"
 mkdir -p "$OUT"
 
 PUBLIC_KEY="${TODAY_RELEASE_PUBLIC_KEY:-}"
-# REPO defaults to the GitHub Actions slug, so the built app points its update
-# check at this repository's releases without anyone pasting a URL.
+# REPO defaults to the GitHub Actions slug, then to the origin remote, so local
+# release builds point their update check at this repository's releases too.
 REPO="${TODAY_RELEASE_REPO:-${GITHUB_REPOSITORY:-}}"
+if [ -z "$REPO" ]; then
+  ORIGIN="$(git remote get-url origin 2>/dev/null || true)"
+  case "$ORIGIN" in
+    git@*:*) REPO="${ORIGIN#*:}" ;;
+    ssh://*) REPO="${ORIGIN#ssh://}"; REPO="${REPO#*/}" ;;
+    https://*) REPO="${ORIGIN#https://}"; REPO="${REPO#*/}" ;;
+  esac
+  REPO="${REPO%.git}"
+  case "$REPO" in
+    */*) ;;
+    *) REPO="" ;;
+  esac
+fi
 LDFLAGS="-X today/internal/release.PublicKey=${PUBLIC_KEY}"
 LDFLAGS="$LDFLAGS -X today/internal/release.VersionNumber=${VER}"
 LDFLAGS="$LDFLAGS -X today/internal/host.Version=${VER}"

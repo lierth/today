@@ -206,6 +206,7 @@ type Host struct {
 	latest    string
 	updateURL string
 	updater   updater
+	idleWatch chan struct{}
 	// quit and verify are hooks for the update tests: nil means the real
 	// mygo.App.Quit and release.VerifyDesignatedRequirement.
 	quit   func()
@@ -280,6 +281,7 @@ func (h *Host) ready() {
 		settings = map[string]string{}
 	}
 	h.setSettings(settings)
+	h.seedUpdateState(settings)
 	h.applyLoginItem(settings["open_at_login"] == "true")
 	if base := h.baseURL(); base != "http://"+webAddr(h.srv.Addr()) {
 		h.log.Printf("host: %s is served by another process; links use %s", webAddr(h.srv.Addr()), base)
@@ -329,6 +331,9 @@ func (h *Host) ready() {
 	mygo.Power.OnResume(func() {
 		h.srv.ForceFullRefresh()
 		h.kick()
+		// A Mac asleep for days never receives the timer tick; catch up on
+		// the update check once the network is back.
+		go h.autoCheck()
 		if h.funnelEnabled() && !h.dev {
 			go h.probeFunnel()
 			h.scheduleFunnelRetry()
@@ -393,6 +398,13 @@ func (h *Host) ready() {
 		h.openLocal("/")
 	}
 	h.srv.OnSettingsChanged(func(old, new map[string]string) {
+		// Keep the host's snapshot current before any handler reads it in a
+		// goroutine; refresh() later finds nothing changed and does not repeat
+		// the login-item hook.
+		h.setSettings(new)
+		if old["open_at_login"] != new["open_at_login"] {
+			h.applyLoginItem(new["open_at_login"] == "true")
+		}
 		if old["funnel"] != new["funnel"] {
 			if new["funnel"] == "true" {
 				go h.continueFunnel()
@@ -405,6 +417,16 @@ func (h *Host) ready() {
 		}
 		if old["localnet_request"] != new["localnet_request"] {
 			h.openLocalNetworkSettings()
+		}
+		if old["update_feed"] != new["update_feed"] {
+			go h.onUpdateFeedChanged(new["update_feed"])
+		}
+		if old["update_auto_download"] != new["update_auto_download"] {
+			if new["update_auto_download"] == "true" {
+				h.maybeScheduleAutoDownload()
+			} else {
+				h.cancelAutoDownloadWatch()
+			}
 		}
 		h.kick()
 	})

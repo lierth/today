@@ -54,7 +54,7 @@ func newPanelEnv(t *testing.T) (*Host, *Panel, *store.Store) {
 }
 
 func TestPanelCheckUpdateReportsProgressAndResult(t *testing.T) {
-	h, panel, _ := newPanelEnv(t)
+	h, panel, st := newPanelEnv(t)
 	respond := make(chan struct{})
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		<-respond
@@ -81,6 +81,16 @@ func TestPanelCheckUpdateReportsProgressAndResult(t *testing.T) {
 		if !view.Update.Updating {
 			if view.Update.Status != "已是最新版本" {
 				t.Fatalf("completed check = %+v", view.Update)
+			}
+			if view.Update.LastCheck == "" {
+				t.Fatalf("last check time missing: %+v", view.Update)
+			}
+			saved, err := st.Settings(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved["update_last_check"] == "" || saved["update_last_result"] != "已是最新版本" {
+				t.Fatalf("check outcome not persisted: %q / %q", saved["update_last_check"], saved["update_last_result"])
 			}
 			return
 		}
