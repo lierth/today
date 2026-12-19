@@ -1,6 +1,5 @@
 #!/bin/bash
-# Build, sign and package one release locally. CI calls this same script, so a
-# local dry run and a tagged release cannot drift.
+# Build, sign and package one release locally.
 #
 #   scripts/release.sh <version>
 #
@@ -37,8 +36,8 @@ OUT="dist/release"
 mkdir -p "$OUT"
 
 PUBLIC_KEY="${TODAY_RELEASE_PUBLIC_KEY:-}"
-# REPO defaults to the GitHub Actions slug, then to the origin remote, so local
-# release builds point their update check at this repository's releases too.
+# REPO defaults to GITHUB_REPOSITORY, then to the origin remote, so release
+# builds point their update check at this repository's releases too.
 REPO="${TODAY_RELEASE_REPO:-${GITHUB_REPOSITORY:-}}"
 if [ -z "$REPO" ]; then
   ORIGIN="$(git remote get-url origin 2>/dev/null || true)"

@@ -115,12 +115,24 @@ git tag -a v0.3.0 -m "Today 0.3.0"
 git push origin v0.3.0
 ```
 
-`.github/workflows/release.yml` 会检查代码、编译前端与固件、生成安装包，再发布到这个 tag 的 Release。当前只接受 `v1.2.3` 这样的正式版本号，与应用的更新版本规则一致。重跑同一 tag 的任务会替换对应附件。
+本地打包全部产物（未配置签名密钥时使用 `ALLOW_UNSIGNED_RELEASE=1`）：
 
-Release 附件包括 Apple Silicon 的 `Today-<版本>.dmg`、App ZIP、OTA 固件 `today-rlcd-<版本>.bin`、USB 镜像 `today-rlcd-<版本>-full.bin` 和 `SHA256SUMS`。配置更新签名后还会附上 `SHA256SUMS.sig`。Release 说明由 GitHub 自动生成。
+```sh
+ALLOW_UNSIGNED_RELEASE=1 scripts/release.sh 0.3.0
+```
 
-发布使用工作流自带的 `GITHUB_TOKEN`，无需额外 PAT，也不要求 Apple Developer 账号。没有可选签名 Secrets 时使用 ad-hoc 签名并提供手动下载安装包。
+Release 附件包括 Apple Silicon 的 `Today-<版本>.dmg`、App ZIP、OTA 固件 `today-rlcd-<版本>.bin`、USB 镜像 `today-rlcd-<版本>-full.bin` 和 `SHA256SUMS`。配置更新签名后还会附上 `SHA256SUMS.sig`。打包完成后手动创建并上传 Release：
 
-只在本地打包完整产物时使用 `ALLOW_UNSIGNED_RELEASE=1 scripts/release.sh <版本>`；本地脚本不会上传。配置签名时的参数以脚本开头的说明为准。
+```sh
+gh release create v0.3.0 \
+  dist/release/Today-0.3.0.dmg \
+  dist/release/Today-0.3.0-arm64.zip \
+  dist/release/today-rlcd-0.3.0.bin \
+  dist/release/today-rlcd-0.3.0-full.bin \
+  dist/release/SHA256SUMS \
+  --title "Today 0.3.0" --generate-notes
+```
 
-自动更新需要 `TODAY_RELEASE_KEY` / `TODAY_RELEASE_KEY_FILE` 和匹配的 `TODAY_RELEASE_PUBLIC_KEY`，先验 ed25519 签名，再校验 SHA256；未配置公钥的构建不自动安装更新。私钥、证书和凭据不得入库。Apple Developer ID 签名和公证为可选发布方式；ad-hoc 签名无法提供跨构建稳定的签名身份。发布脚本会把 `TODAY_RELEASE_REPO`、CI 的 `GITHUB_REPOSITORY` 或当前 `origin` 远端写入构建，用于默认更新源；本地构建也会默认检查该仓库的 Releases。
+没有配置更新签名密钥时使用 ad-hoc 签名并提供手动下载安装包；本地脚本不会自动上传。配置签名时的参数以脚本开头的说明为准。
+
+自动更新需要 `TODAY_RELEASE_KEY` / `TODAY_RELEASE_KEY_FILE` 和匹配的 `TODAY_RELEASE_PUBLIC_KEY`，先验 ed25519 签名，再校验 SHA256；未配置公钥的构建不自动安装更新。私钥、证书和凭据不得入库。Apple Developer ID 签名和公证为可选发布方式；ad-hoc 签名无法提供跨构建稳定的签名身份。发布脚本会把 `TODAY_RELEASE_REPO`、`GITHUB_REPOSITORY` 或当前 `origin` 远端写入构建，用于默认更新源；本地构建也会默认检查该仓库的 Releases。
