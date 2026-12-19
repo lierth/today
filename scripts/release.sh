@@ -35,7 +35,16 @@ VER="${VER#v}"
 OUT="dist/release"
 mkdir -p "$OUT"
 
+KEY_FILE="${TODAY_RELEASE_KEY_FILE:-}"
+if [ -z "$KEY_FILE" ] && [ -z "${TODAY_RELEASE_KEY:-}" ] &&
+  [ -f "$HOME/Library/Application Support/today/release.key" ]; then
+  KEY_FILE="$HOME/Library/Application Support/today/release.key"
+fi
 PUBLIC_KEY="${TODAY_RELEASE_PUBLIC_KEY:-}"
+if [ -z "$PUBLIC_KEY" ] && [ -n "$KEY_FILE" ] &&
+  [ -f "$(dirname "$KEY_FILE")/release.pub" ]; then
+  PUBLIC_KEY="$(tr -d '[:space:]' < "$(dirname "$KEY_FILE")/release.pub")"
+fi
 # REPO defaults to GITHUB_REPOSITORY, then to the origin remote, so release
 # builds point their update check at this repository's releases too.
 REPO="${TODAY_RELEASE_REPO:-${GITHUB_REPOSITORY:-}}"
@@ -175,8 +184,8 @@ SIGNED=1
 # Go's flag package stops at the first positional argument, so the flags come
 # before the directory. The key is either in the environment (CI) or in a file
 # (a local release).
-if [ -n "${TODAY_RELEASE_KEY_FILE:-}" ]; then
-  go run ./cmd/todayd release-sign --key-file "$TODAY_RELEASE_KEY_FILE" "$OUT"
+if [ -n "$KEY_FILE" ]; then
+  go run ./cmd/todayd release-sign --key-file "$KEY_FILE" "$OUT"
 elif [ -n "${TODAY_RELEASE_KEY:-}" ]; then
   go run ./cmd/todayd release-sign "$OUT"
 elif [ "${ALLOW_UNSIGNED_RELEASE:-0}" = "1" ] && [ -z "$PUBLIC_KEY" ]; then

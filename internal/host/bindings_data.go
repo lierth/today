@@ -55,13 +55,14 @@ type BackupRow struct {
 
 // UpdateView is what the about tab shows about updates.
 type UpdateView struct {
-	Version   string `json:"version"`
-	Status    string `json:"status"`
-	Latest    string `json:"latest"`
-	URL       string `json:"url"`
-	Updating  bool   `json:"updating"`
-	Ready     bool   `json:"ready"`
-	LastCheck string `json:"last_check"`
+	Version    string `json:"version"`
+	Status     string `json:"status"`
+	Latest     string `json:"latest"`
+	URL        string `json:"url"`
+	Updating   bool   `json:"updating"`
+	Ready      bool   `json:"ready"`
+	AutoUpdate bool   `json:"auto_update"`
+	LastCheck  string `json:"last_check"`
 }
 
 // SettingsView is the whole settings payload. One call because the window
@@ -154,7 +155,8 @@ func (p *Panel) SettingsData(ctx context.Context) (SettingsView, error) {
 		LastLocal: status.LastLocal, LastCloud: status.LastCloud, CloudOn: status.CloudOn,
 		Update: UpdateView{
 			Version: Version, Status: p.h.updateStatus(), Latest: latest,
-			URL: updateURL, Updating: updating, Ready: ready, LastCheck: lastCheck,
+			URL: updateURL, Updating: updating, Ready: ready,
+			AutoUpdate: autoUpdateAvailable(), LastCheck: lastCheck,
 		},
 		Firmware: fw,
 		Zones:    srv.ZoneChoices(ctx),

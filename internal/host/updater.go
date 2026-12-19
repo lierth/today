@@ -322,11 +322,19 @@ func (h *Host) seedUpdateState(settings map[string]string) {
 // autoDownloadPoll is a variable so the watcher test does not wait a minute.
 var autoDownloadPoll = release.AutoDownloadPoll
 
+// autoUpdateAvailable reports whether this build can verify a downloaded
+// release. Source and unsigned builds have no public key, so they must offer
+// the release page instead of attempting an install that is guaranteed to fail.
+func autoUpdateAvailable() bool {
+	_, err := release.LoadPublicKey(builtinPublicKey)
+	return err == nil
+}
+
 // scheduleAutoDownload starts the one background watcher that downloads an
 // available release once the user has been idle on AC power. Any state change,
 // turning the setting off, or quitting ends the watch.
 func (h *Host) scheduleAutoDownload(version string) {
-	if h.setting("update_auto_download") != "true" {
+	if h.setting("update_auto_download") != "true" || !autoUpdateAvailable() {
 		return
 	}
 	if idleNow() {
@@ -465,7 +473,7 @@ func (h *Host) downloadUpdate() {
 		}
 		pub, err := release.LoadPublicKey(builtinPublicKey)
 		if err != nil {
-			fail(err)
+			fail(errors.New("当前构建未配置更新签名，请从 Release 页面手动下载"))
 			return
 		}
 		dir, err := updateDir(up.Version)

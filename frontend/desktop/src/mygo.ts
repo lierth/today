@@ -170,6 +170,7 @@ export interface UpdateView {
   url: string;
   updating: boolean;
   ready: boolean;
+  auto_update: boolean;
   last_check: string;
 }
 

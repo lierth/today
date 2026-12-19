@@ -135,4 +135,4 @@ gh release create v0.3.0 \
 
 没有配置更新签名密钥时使用 ad-hoc 签名并提供手动下载安装包；本地脚本不会自动上传。配置签名时的参数以脚本开头的说明为准。
 
-自动更新需要 `TODAY_RELEASE_KEY` / `TODAY_RELEASE_KEY_FILE` 和匹配的 `TODAY_RELEASE_PUBLIC_KEY`，先验 ed25519 签名，再校验 SHA256；未配置公钥的构建不自动安装更新。私钥、证书和凭据不得入库。Apple Developer ID 签名和公证为可选发布方式；ad-hoc 签名无法提供跨构建稳定的签名身份。发布脚本会把 `TODAY_RELEASE_REPO`、`GITHUB_REPOSITORY` 或当前 `origin` 远端写入构建，用于默认更新源；本地构建也会默认检查该仓库的 Releases。
+自动更新需要 `TODAY_RELEASE_KEY` / `TODAY_RELEASE_KEY_FILE` 和匹配的 `TODAY_RELEASE_PUBLIC_KEY`，先验 ed25519 签名，再校验 SHA256；未配置公钥的构建会显示「打开下载页」并禁用自动下载。私钥、证书和凭据不得入库。可用 `go run ./cmd/todayd release-keygen` 生成密钥：默认写入 `~/Library/Application Support/today/release.key`（0600），把打印出的公钥保存到同目录 `release.pub`，发布脚本会自动读取这对密钥并给 `SHA256SUMS` 签名。Apple Developer ID 签名和公证为可选发布方式；ad-hoc 签名无法提供跨构建稳定的签名身份。发布脚本会把 `TODAY_RELEASE_REPO`、`GITHUB_REPOSITORY` 或当前 `origin` 远端写入构建，用于默认更新源；本地构建也会默认检查该仓库的 Releases。

@@ -67,6 +67,7 @@ beforeEach(() => {
       url: '',
       updating: false,
       ready: false,
+      auto_update: true,
       last_check: '',
     },
   } as unknown as SettingsView;
@@ -203,6 +204,7 @@ describe('settings save', () => {
       url: '',
       updating: false,
       ready: false,
+      auto_update: true,
       last_check: '今天 09:30',
     };
     render(Settings);
@@ -220,6 +222,7 @@ describe('settings save', () => {
         url: 'https://example.com/release',
         updating: false,
         ready: false,
+        auto_update: true,
         last_check: '今天 09:31',
       };
     });
@@ -240,6 +243,7 @@ describe('settings save', () => {
       url: 'https://example.com/release',
       updating: false,
       ready: true,
+      auto_update: true,
       last_check: '今天 09:32',
     };
     render(Settings);
@@ -247,5 +251,26 @@ describe('settings save', () => {
     expect(button.disabled).toBe(true);
     expect(screen.queryByRole('button', { name: '下载' })).toBeNull();
     expect(screen.getByText(/更新已下载/)).toBeTruthy();
+  });
+
+  it('offers the release page instead of auto-download on unsigned builds', async () => {
+    history.replaceState(null, '', '/settings?tab=about');
+    data.update = {
+      version: '0.5.1',
+      status: '发现新版本 v0.5.2',
+      latest: 'v0.5.2',
+      url: 'https://github.com/lierth/today/releases/tag/v0.5.2',
+      updating: false,
+      ready: false,
+      auto_update: false,
+      last_check: '今天 09:33',
+    };
+    const user = userEvent.setup();
+    render(Settings);
+    const auto = (await screen.findByRole('button', { name: '不可用' })) as HTMLButtonElement;
+    expect(auto.disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: '下载' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: '打开下载页' }));
+    expect(openURL).toHaveBeenCalledWith('https://github.com/lierth/today/releases/tag/v0.5.2');
   });
 });

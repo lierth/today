@@ -39,7 +39,18 @@
 
   const update = $derived(data.update);
   const newer = $derived(update.latest !== '' && update.latest !== data.version);
+  const canAutoUpdate = $derived(update.auto_update);
   const s = $derived(data.settings);
+
+  async function openRelease() {
+    if (!update.url) return;
+    error = '';
+    try {
+      await Panel.openURL(update.url);
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+  }
 
   $effect(() => {
     if (!update.updating) return;
@@ -78,15 +89,25 @@
       {/if}
     </Row>
     {#if newer && !update.ready}
-      <Row label="有新版本 {update.latest}" hint="下载后退出 Today 时安装" stacked>
-        <button
-          type="button"
-          class="btn primary"
-          onclick={download}
-          disabled={update.updating}
-        >
-          {update.updating ? '下载中…' : '下载'}
-        </button>
+      <Row
+        label="有新版本 {update.latest}"
+        hint={canAutoUpdate ? '下载后退出 Today 时安装' : '当前构建未配置更新签名，请手动下载安装'}
+        stacked
+      >
+        {#if canAutoUpdate}
+          <button
+            type="button"
+            class="btn primary"
+            onclick={download}
+            disabled={update.updating}
+          >
+            {update.updating ? '下载中…' : '下载'}
+          </button>
+        {:else}
+          <button type="button" class="btn primary" onclick={openRelease} disabled={!update.url}>
+            打开下载页
+          </button>
+        {/if}
       </Row>
     {/if}
     {#if update.ready}
@@ -101,14 +122,18 @@
         onchange={(e) => save('update_feed', e.currentTarget.value)}
       />
     </Row>
-    <Row label="闲时自动下载" hint="下载在后台，装在你退出时">
+    <Row
+      label="闲时自动下载"
+      hint={canAutoUpdate ? '下载在后台，装在你退出时' : '当前构建需手动下载更新'}
+    >
       <button
         type="button"
         class="btn"
         aria-pressed={s['update_auto_download'] === 'true'}
+        disabled={!canAutoUpdate}
         onclick={() => save('update_auto_download', String(s['update_auto_download'] !== 'true'))}
       >
-        {s['update_auto_download'] === 'true' ? '已开启' : '已关闭'}
+        {!canAutoUpdate ? '不可用' : s['update_auto_download'] === 'true' ? '已开启' : '已关闭'}
       </button>
     </Row>
   </Card>

@@ -255,6 +255,13 @@ func TestAutoCheckSkipsReadyAndRecentChecks(t *testing.T) {
 // person is still at the Mac, and starts the download once they are idle on AC.
 func TestAutoDownloadWaitsForIdleOnAC(t *testing.T) {
 	h, _, _ := newPanelEnv(t)
+	pub, _, err := release.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldKey := builtinPublicKey
+	builtinPublicKey = pub
+	t.Cleanup(func() { builtinPublicKey = oldKey })
 	h.settings = map[string]string{"update_auto_download": "true"}
 	h.updater.State = release.StateAvailable
 	h.updater.Version = "v99.0.0"
