@@ -332,3 +332,59 @@ func TestUpdateMenuKeepsDetailsOutOfItsWidth(t *testing.T) {
 		})
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestFetchReleaseInfoFallsBackOnGitHubRateLimit(t *testing.T) {
+	client := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.String() {
+			case "https://api.github.com/repos/lierth/today/releases/latest":
+				return &http.Response{
+					StatusCode: http.StatusForbidden,
+					Header:     http.Header{"X-Ratelimit-Remaining": []string{"0"}},
+					Body:       http.NoBody,
+					Request:    r,
+				}, nil
+			case "https://github.com/lierth/today/releases/latest":
+				return &http.Response{
+					StatusCode: http.StatusFound,
+					Header:     http.Header{"Location": []string{"https://github.com/lierth/today/releases/tag/v0.5.3"}},
+					Body:       http.NoBody,
+					Request:    r,
+				}, nil
+			default:
+				t.Fatalf("unexpected request: %s", r.URL.String())
+				return nil, nil
+			}
+		}),
+	}
+
+	info, err := fetchReleaseInfo(context.Background(), client, "https://api.github.com/repos/lierth/today/releases/latest")
+	if err != nil {
+		t.Fatalf("rate-limited API should fall back to web redirect: %v", err)
+	}
+	if info.Version != "v0.5.3" {
+		t.Fatalf("version = %q, want v0.5.3", info.Version)
+	}
+	if info.PageURL != "https://github.com/lierth/today/releases/tag/v0.5.3" {
+		t.Fatalf("page = %q", info.PageURL)
+	}
+	if info.AssetsBase != "https://github.com/lierth/today/releases/download/v0.5.3" {
+		t.Fatalf("assets base = %q", info.AssetsBase)
+	}
+	if info.AssetName != "Today-0.5.3-arm64.zip" || info.AssetURL != info.AssetsBase+"/Today-0.5.3-arm64.zip" {
+		t.Fatalf("asset = %q %q", info.AssetName, info.AssetURL)
+	}
+	if info.FirmwareName != "today-rlcd-0.5.3.bin" || info.FirmwareURL != info.AssetsBase+"/today-rlcd-0.5.3.bin" {
+		t.Fatalf("firmware = %q %q", info.FirmwareName, info.FirmwareURL)
+	}
+
+	// Direct GitHub web /releases/latest URL works too.
+	direct, err := fetchReleaseInfo(context.Background(), client, "https://github.com/lierth/today/releases/latest")
+	if err != nil || direct.Version != "v0.5.3" {
+		t.Fatalf("direct web latest: %+v %v", direct, err)
+	}
+}

@@ -29,16 +29,33 @@ func fetchRelease(ctx context.Context, feed string, client *http.Client) (releas
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
+	if webURL, direct := githubLatestWebURL(feed); direct {
+		full, err := fetchReleaseRedirect(ctx, client, webURL)
+		if err != nil {
+			return releaseInfo{}, err
+		}
+		return releaseInfo{Version: full.Version, URL: full.PageURL}, nil
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feed, nil)
 	if err != nil {
 		return releaseInfo{}, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "Today")
 	resp, err := client.Do(req)
 	if err != nil {
 		return releaseInfo{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+		if webURL, _ := githubLatestWebURL(feed); webURL != "" {
+			full, err := fetchReleaseRedirect(ctx, client, webURL)
+			if err != nil {
+				return releaseInfo{}, err
+			}
+			return releaseInfo{Version: full.Version, URL: full.PageURL}, nil
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return releaseInfo{}, fmt.Errorf("更新源返回 HTTP %d", resp.StatusCode)
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,10 +85,110 @@ type ghRelease struct {
 	} `json:"assets"`
 }
 
+// githubLatestWebURL maps a GitHub releases/latest feed (either API or web) to
+// the public web redirect URL https://github.com/<owner>/<repo>/releases/latest,
+// which is not subject to GitHub's 60 req/hr unauthenticated API rate limit.
+func githubLatestWebURL(feed string) (webURL string, isDirectWeb bool) {
+	u, err := url.Parse(strings.TrimSpace(feed))
+	if err != nil {
+		return "", false
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	switch strings.ToLower(u.Host) {
+	case "api.github.com":
+		if len(parts) == 5 && parts[0] == "repos" && parts[1] != "" && parts[2] != "" &&
+			parts[3] == "releases" && parts[4] == "latest" {
+			return "https://github.com/" + parts[1] + "/" + parts[2] + "/releases/latest", false
+		}
+	case "github.com":
+		if len(parts) == 4 && parts[0] != "" && parts[1] != "" &&
+			parts[2] == "releases" && parts[3] == "latest" {
+			return "https://github.com/" + parts[0] + "/" + parts[1] + "/releases/latest", true
+		}
+	}
+	return "", false
+}
+
+// fetchReleaseRedirect resolves https://github.com/<owner>/<repo>/releases/latest
+// via its HTTP redirect to /releases/tag/vX.Y.Z, avoiding api.github.com rate
+// limits on shared proxy IPs.
+func fetchReleaseRedirect(ctx context.Context, client *http.Client, latestURL string) (*releaseInfoFull, error) {
+	c := &http.Client{Timeout: 10 * time.Second}
+	if client != nil {
+		clone := *client
+		c = &clone
+	}
+	c.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Today")
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	var target string
+	switch resp.StatusCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		loc := strings.TrimSpace(resp.Header.Get("Location"))
+		if loc == "" {
+			return nil, fmt.Errorf("更新源重定向缺少目标地址")
+		}
+		resolved, err := resp.Request.URL.Parse(loc)
+		if err != nil {
+			return nil, fmt.Errorf("更新源重定向地址无效")
+		}
+		target = resolved.String()
+	case http.StatusOK:
+		target = resp.Request.URL.String()
+	default:
+		return nil, fmt.Errorf("更新源返回 HTTP %d", resp.StatusCode)
+	}
+
+	idx := strings.Index(target, "/releases/tag/")
+	if idx < 0 {
+		return nil, fmt.Errorf("未找到已发布的版本")
+	}
+	tag := target[idx+len("/releases/tag/"):]
+	if cut := strings.IndexAny(tag, "?#/"); cut >= 0 {
+		tag = tag[:cut]
+	}
+	tag = strings.TrimSpace(tag)
+	if !release.StrictTag(tag) {
+		return nil, fmt.Errorf("更新源的版本号格式不合法：%q", tag)
+	}
+	pageURL := target[:idx] + "/releases/tag/" + tag
+	if !strings.HasPrefix(pageURL, "https://") && !strings.HasPrefix(pageURL, "http://") {
+		return nil, fmt.Errorf("更新地址必须是 http(s)")
+	}
+	assetsBase := releaseBase(pageURL)
+	ver := strings.TrimPrefix(tag, "v")
+	assetName := "Today-" + ver + "-arm64.zip"
+	fwName := release.FirmwareName(tag)
+	return &releaseInfoFull{
+		Version:      tag,
+		PageURL:      pageURL,
+		AssetsBase:   assetsBase,
+		AssetName:    assetName,
+		AssetURL:     assetsBase + "/" + assetName,
+		FirmwareName: fwName,
+		FirmwareURL:  assetsBase + "/" + fwName,
+	}, nil
+}
+
 // fetchReleaseInfo reads a GitHub releases/latest document (or the older
 // {"version","url"} shape) and picks the arm64 zip, the firmware image and the
 // notes. It never installs anything; the caller decides.
 func fetchReleaseInfo(ctx context.Context, client *http.Client, feed string) (*releaseInfoFull, error) {
+	if webURL, direct := githubLatestWebURL(feed); direct {
+		return fetchReleaseRedirect(ctx, client, webURL)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feed, nil)
 	if err != nil {
 		return nil, err
@@ -99,6 +200,11 @@ func fetchReleaseInfo(ctx context.Context, client *http.Client, feed string) (*r
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+		if webURL, _ := githubLatestWebURL(feed); webURL != "" {
+			return fetchReleaseRedirect(ctx, client, webURL)
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("更新源返回 HTTP %d", resp.StatusCode)
 	}
