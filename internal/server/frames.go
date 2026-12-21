@@ -146,6 +146,11 @@ func (s *Server) handleFrame(w http.ResponseWriter, r *http.Request) {
 	// Consume the reset only after rendering succeeded, so a transient render
 	// failure leaves the request queued for the next poll.
 	factoryReset := s.takeFactoryReset(device.ID)
+	if factoryReset {
+		if err := s.st.ClearDeviceOps(ctx, device.ID); err != nil {
+			s.log.Printf("server: clear ops on factory reset: %v", err)
+		}
+	}
 	body := fr.Encoded
 	// ETag describes the content, not the one-shot force_full control bit, so
 	// a forced 200 is followed by a normal 304 instead of another full frame.
@@ -357,6 +362,7 @@ func (s *Server) handleAcks(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var resp ackResponse
+	var retryableErr error
 	for _, op := range req.Ops {
 		if op.OpID == "" || op.ItemID == "" {
 			resp.Skipped++
@@ -371,7 +377,7 @@ func (s *Server) handleAcks(w http.ResponseWriter, r *http.Request) {
 		result, err := s.st.ApplyOp(ctx, op.OpID, id, op.ItemID, op.Status)
 		if err != nil {
 			s.log.Printf("server: ack op: %v", err)
-			resp.Skipped++
+			retryableErr = err
 			continue
 		}
 		switch result {
@@ -391,6 +397,10 @@ func (s *Server) handleAcks(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.TempC != 0 || req.Humidity != 0 {
 		_ = s.st.TouchClimate(ctx, id, req.TempC, req.Humidity)
+	}
+	if retryableErr != nil {
+		http.Error(w, "storage error", http.StatusServiceUnavailable)
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)

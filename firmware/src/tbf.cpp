@@ -47,6 +47,13 @@ void FormatID(const uint8_t id[16], char out[37]) {
   out[at] = '\0';
 }
 
+void FormatOpID(uint32_t macLow, uint32_t nonce, uint32_t seq, char out[48]) {
+  snprintf(out, 48, "esp-%08lx-%08lx-%lu",
+           static_cast<unsigned long>(macLow),
+           static_cast<unsigned long>(nonce),
+           static_cast<unsigned long>(seq));
+}
+
 bool Parse(const uint8_t* data, size_t len, Frame* out) {
   SetError("");
   if (out == nullptr) {

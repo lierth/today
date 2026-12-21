@@ -46,4 +46,10 @@ int main() {
   assert(!black(84,80) && black(100,130)); // undo preserves the title
   rows[1].flags = tbf::kRowSummary;
   assert(rowstate::Next(rows,2,0)==0); // summary is not an actionable task
+
+  char op1[48], op2[48];
+  tbf::FormatOpID(0xba76b144u, 0x01020304u, 1u, op1);
+  tbf::FormatOpID(0xba76b144u, 0x05060708u, 1u, op2);
+  assert(strcmp(op1, "esp-ba76b144-01020304-1") == 0);
+  assert(strcmp(op1, op2) != 0);
 }

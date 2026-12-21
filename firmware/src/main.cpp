@@ -379,15 +379,15 @@ String BuildAcksJson(const char* power) {
   if (power != nullptr) doc["power"] = power;
   JsonArray ops = doc["ops"].to<JsonArray>();
   const uint8_t count = storage::OutboxCount();
+  const uint32_t opNonce = count > 0 ? storage::LoadOpNonce() : 0;
+  const uint32_t macLow = static_cast<uint32_t>(ESP.getEfuseMac() & 0xFFFFFFFFUL);
   for (uint8_t i = 0; i < count; i++) {
     storage::OutboxOp op{};
     if (!storage::LoadOutbox(i, &op)) break;
     char itemId[37];
     tbf::FormatID(op.id, itemId);
     char opId[48];
-    snprintf(opId, sizeof(opId), "esp-%08lx-%lu",
-             static_cast<unsigned long>(ESP.getEfuseMac() & 0xFFFFFFFFUL),
-             static_cast<unsigned long>(op.seq));
+    tbf::FormatOpID(macLow, opNonce, op.seq, opId);
     JsonObject entry = ops.add<JsonObject>();
     entry["op_id"] = opId;
     entry["item_id"] = itemId;
@@ -442,6 +442,9 @@ void ApplyFrame(const net::FetchResult& res) {
       Serial.println("cache: write failed; next boot will fetch a full frame");
     }
     availableFirmware = res.firmwareVersion;
+  } else if (haveFrame) {
+    // Reconcile optimistic local checks once the server confirms 304.
+    RebuildDoneMask();
   }
   if (res.serverNow > 0) SyncClock(res.serverNow, res.utcOffset);
   nightEnabled = res.night;

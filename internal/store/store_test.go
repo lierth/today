@@ -554,3 +554,51 @@ func TestAllItemsPutsTodayAndUpcomingFirst(t *testing.T) {
 		t.Fatalf("past item should be last, got %+v", items[len(items)-1])
 	}
 }
+
+func TestApplyOpAfterDeviceReset(t *testing.T) {
+	st, loc := openTest(t)
+	ctx := context.Background()
+	if _, err := st.PairDevice(ctx, "dev1", "书房", "hash-1"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 11, 18, 9, 0, 0, 0, loc)
+	itA, err := st.CreateItem(ctx, Item{Title: "任务 A", StartsAt: &start}, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	itB, err := st.CreateItem(ctx, Item{Title: "任务 B", StartsAt: &start}, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an already-reset board reusing op_id on a different item before
+	// re-pairing: the op must apply instead of being dropped as a duplicate.
+	if res, err := st.ApplyOp(ctx, "esp-ba76b144-1", "dev1", itA.ID, StatusDone); err != nil || res != AckApplied {
+		t.Fatalf("initial op: %v %v", res, err)
+	}
+	if res, err := st.ApplyOp(ctx, "esp-ba76b144-1", "dev1", itB.ID, StatusDone); err != nil || res != AckApplied {
+		t.Fatalf("reused op_id on a different item must apply, got %v %v", res, err)
+	}
+	if got, err := st.Item(ctx, itB.ID); err != nil || got.Status != StatusDone {
+		t.Fatalf("itB status after counter-reset op: %+v %v", got, err)
+	}
+	// A genuine retry of the same (op_id, device, item) still stays idempotent.
+	if res, err := st.ApplyOp(ctx, "esp-ba76b144-1", "dev1", itB.ID, StatusOpen); err != nil || res != AckDuplicate {
+		t.Fatalf("genuine retry must stay duplicate, got %v %v", res, err)
+	}
+	if got, err := st.Item(ctx, itB.ID); err != nil || got.Status != StatusDone {
+		t.Fatalf("retry must not flip itB back: %+v %v", got, err)
+	}
+
+	// Re-pairing clears the device's old op history, so even the same item_id
+	// and op_id apply cleanly after a factory reset.
+	if _, err := st.PairDevice(ctx, "dev1", "书房", "hash-2"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := st.ApplyOp(ctx, "esp-ba76b144-1", "dev1", itB.ID, StatusOpen); err != nil || res != AckApplied {
+		t.Fatalf("op after re-pair must apply, got %v %v", res, err)
+	}
+	if got, err := st.Item(ctx, itB.ID); err != nil || got.Status != StatusOpen {
+		t.Fatalf("itB status after re-pair op: %+v %v", got, err)
+	}
+}

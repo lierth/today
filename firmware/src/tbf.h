@@ -81,6 +81,7 @@ struct Frame {
 bool Parse(const uint8_t* data, size_t len, Frame* out);
 bool SameID(const uint8_t a[16], const uint8_t b[16]);
 void FormatID(const uint8_t id[16], char out[37]);
+void FormatOpID(uint32_t macLow, uint32_t nonce, uint32_t seq, char out[48]);
 uint32_t CRC32(const uint8_t* data, size_t len);
 const char* ParseError();
 

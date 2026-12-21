@@ -44,10 +44,25 @@ func (s *Store) ApplyOp(ctx context.Context, opID, deviceID, itemID, status stri
 		return AckSkipped, fmt.Errorf("store: record op: %w", err)
 	}
 	if inserted == 0 {
-		if err := tx.Commit(); err != nil {
-			return AckSkipped, fmt.Errorf("store: apply op: %w", err)
+		var prevDevice, prevItem string
+		if err := tx.QueryRowContext(ctx, `SELECT device_id, item_id FROM ops WHERE op_id = ?`, opID).
+			Scan(&prevDevice, &prevItem); err != nil {
+			return AckSkipped, fmt.Errorf("store: load existing op: %w", err)
 		}
-		return AckDuplicate, nil
+		// A genuine retry carries the same item_id. A different item_id from
+		// the same device means the board's NVS op counter reset (e.g. after a
+		// factory reset or re-flash), so reuse the slot instead of silently
+		// dropping the button press.
+		if prevDevice != deviceID || prevItem == itemID {
+			if err := tx.Commit(); err != nil {
+				return AckSkipped, fmt.Errorf("store: apply op: %w", err)
+			}
+			return AckDuplicate, nil
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE ops SET item_id=?, status=?, applied_at=? WHERE op_id=?`,
+			itemID, status, now, opID); err != nil {
+			return AckSkipped, fmt.Errorf("store: replace op: %w", err)
+		}
 	}
 
 	upd, err := tx.ExecContext(ctx, `UPDATE items SET status=?, updated_at=?
@@ -62,6 +77,16 @@ func (s *Store) ApplyOp(ctx context.Context, opID, deviceID, itemID, status stri
 		return AckSkipped, fmt.Errorf("store: apply op: %w", err)
 	}
 	return AckApplied, nil
+}
+
+// ClearDeviceOps drops recorded op_ids for one device so a factory-reset or
+// re-paired board whose sequence counter restarts at 1 is not deduplicated
+// against pre-reset history.
+func (s *Store) ClearDeviceOps(ctx context.Context, deviceID string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM ops WHERE device_id = ?`, deviceID); err != nil {
+		return fmt.Errorf("store: clear device ops: %w", err)
+	}
+	return nil
 }
 
 // PruneOps drops operation records older than the retention window.

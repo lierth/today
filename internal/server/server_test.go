@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -439,4 +440,91 @@ func (c clientHeaderTransport) RoundTrip(r *http.Request) (*http.Response, error
 		base = http.DefaultTransport
 	}
 	return base.RoundTrip(r)
+}
+
+func TestAcksTransientStoreErrorReturns503(t *testing.T) {
+	e := newTestEnv(t)
+	ctx := context.Background()
+	token := "test-device-token"
+	if _, err := e.st.PairDevice(ctx, "dev1", "书房", tokenHash(token)); err != nil {
+		t.Fatal(err)
+	}
+	now := e.srv.clock().In(e.loc)
+	it, err := e.st.CreateItem(ctx, store.Item{Title: "同步测试", StartsAt: &now}, e.loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawDB, err := sql.Open("sqlite", e.srv.cfg.Paths.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rawDB.Close()
+	if _, err := rawDB.Exec(`CREATE TRIGGER fail_ops BEFORE INSERT ON ops BEGIN SELECT RAISE(ABORT, 'disk busy'); END`); err != nil {
+		t.Fatal(err)
+	}
+
+	payload, _ := json.Marshal(map[string]any{
+		"frame_seq": 1,
+		"ops":       []map[string]string{{"op_id": "esp-1-1", "item_id": it.ID, "status": store.StatusDone}},
+	})
+	req := e.req(http.MethodPost, e.ts.URL+"/v1/devices/dev1/acks", bytes.NewReader(payload))
+	req.Header.Set("X-Device-Token", token)
+	req.Header.Set("Content-Type", "application/json")
+	resp := e.do(req)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("transient store error status = %d, want 503", resp.StatusCode)
+	}
+}
+
+func TestFactoryResetClearsDeviceOps(t *testing.T) {
+	e := newTestEnv(t)
+	ctx := context.Background()
+	token := "test-device-token"
+	if _, err := e.st.PairDevice(ctx, "dev1", "书房", tokenHash(token)); err != nil {
+		t.Fatal(err)
+	}
+	now := e.srv.clock().In(e.loc)
+	it, err := e.st.CreateItem(ctx, store.Item{Title: "重置测试", StartsAt: &now}, e.loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postAck := func(opID, status string) ackResponse {
+		payload, _ := json.Marshal(map[string]any{
+			"frame_seq": 1,
+			"ops":       []map[string]string{{"op_id": opID, "item_id": it.ID, "status": status}},
+		})
+		req := e.req(http.MethodPost, e.ts.URL+"/v1/devices/dev1/acks", bytes.NewReader(payload))
+		req.Header.Set("X-Device-Token", token)
+		req.Header.Set("Content-Type", "application/json")
+		resp := e.do(req)
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("acks status = %d", resp.StatusCode)
+		}
+		var out ackResponse
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := postAck("esp-ba76b144-1", store.StatusDone); got.Applied != 1 {
+		t.Fatalf("first ack: %+v", got)
+	}
+	if err := e.srv.RequestFactoryReset(ctx, "dev1"); err != nil {
+		t.Fatal(err)
+	}
+	req := e.req(http.MethodGet, e.ts.URL+"/v1/devices/dev1/frame", nil)
+	req.Header.Set("X-Device-Token", token)
+	resp := e.do(req)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Factory-Reset") != "1" {
+		t.Fatalf("factory reset frame: status=%d header=%q", resp.StatusCode, resp.Header.Get("X-Factory-Reset"))
+	}
+	if got := postAck("esp-ba76b144-1", store.StatusOpen); got.Applied != 1 {
+		t.Fatalf("ack after factory reset should apply, got %+v", got)
+	}
+	if stored, err := e.st.Item(ctx, it.ID); err != nil || stored.Status != store.StatusOpen {
+		t.Fatalf("item after reset ack: %+v %v", stored, err)
+	}
 }

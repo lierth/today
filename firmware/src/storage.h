@@ -49,6 +49,7 @@ void SaveRows(const tbf::Row* rows, uint8_t count);
 
 uint32_t LoadOpSeq();
 void SaveOpSeq(uint32_t seq);
+uint32_t LoadOpNonce();
 
 uint8_t OutboxCount();
 bool AppendOutbox(const uint8_t id[16], uint8_t status, uint32_t seq);

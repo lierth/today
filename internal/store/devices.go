@@ -128,13 +128,25 @@ func (s *Store) RestoreDevice(ctx context.Context, id, name string) (Device, err
 }
 
 // PairDevice commits credentials after the physical display accepted its code.
-// A hardware ID keeps its history when it is paired again.
+// A hardware ID keeps its device row when paired again, while stale op_ids are
+// cleared so a reset board's restarted op sequence cannot collide with history.
 func (s *Store) PairDevice(ctx context.Context, id, name, tokenHash string) (Device, error) {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO devices (`+deviceColumns+`)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Device{}, fmt.Errorf("store: pair device: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `INSERT INTO devices (`+deviceColumns+`)
 		VALUES (?,?,?,0,0,0,0,'','',0,0,0,NULL,NULL,?)
 		ON CONFLICT(id) DO UPDATE SET name=excluded.name, token_hash=excluded.token_hash,
 		last_seen_at=NULL, revoked_at=NULL`, id, name, tokenHash, timeStr(s.Now()))
 	if err != nil {
+		return Device{}, fmt.Errorf("store: pair device: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ops WHERE device_id = ?`, id); err != nil {
+		return Device{}, fmt.Errorf("store: clear paired device ops: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
 		return Device{}, fmt.Errorf("store: pair device: %w", err)
 	}
 	return s.Device(ctx, id)

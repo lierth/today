@@ -124,6 +124,17 @@ void SaveRows(const tbf::Row* rows, uint8_t count) {
 uint32_t LoadOpSeq() { return prefs.getUInt("opseq", 0); }
 void SaveOpSeq(uint32_t seq) { prefs.putUInt("opseq", seq); }
 
+uint32_t LoadOpNonce() {
+  uint32_t nonce = prefs.getUInt("opnonce", 0);
+  if (nonce == 0) {
+    do {
+      nonce = esp_random();
+    } while (nonce == 0);
+    prefs.putUInt("opnonce", nonce);
+  }
+  return nonce;
+}
+
 uint8_t OutboxCount() { return prefs.getUChar("outcount", 0); }
 
 bool AppendOutbox(const uint8_t id[16], uint8_t status, uint32_t seq) {
@@ -136,7 +147,8 @@ bool AppendOutbox(const uint8_t id[16], uint8_t status, uint32_t seq) {
   op.status = status;
   op.seq = seq;
   count++;
-  prefs.putBytes(kOutbox, ops, static_cast<size_t>(count) * sizeof(OutboxOp));
+  const size_t want = static_cast<size_t>(count) * sizeof(OutboxOp);
+  if (prefs.putBytes(kOutbox, ops, want) != want) return false;
   prefs.putUChar("outcount", count);
   return true;
 }
