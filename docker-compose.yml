@@ -1,0 +1,45 @@
+services:
+  today:
+    build:
+      context: .
+      args:
+        VERSION: ${TODAY_VERSION:-dev}
+        BUILD_ID: ${TODAY_BUILD_ID:-dev}
+    image: today:local
+    container_name: today
+    restart: unless-stopped
+    ports:
+      - "${TODAY_PORT:-18680}:${TODAY_PORT:-18680}"
+    environment:
+      TZ: ${TODAY_TZ:-Asia/Shanghai}
+      TODAY_ADDR: 0.0.0.0:${TODAY_PORT:-18680}
+      TODAY_DB: /data/today.db
+      TODAY_DATA_DIR: /data
+      TODAY_TZ: ${TODAY_TZ:-Asia/Shanghai}
+      # Initial admin username & password (only applied on first DB creation; never logged).
+      # TODAY_ADMIN_USER: "admin"
+      # TODAY_PASSWORD: "change-me-at-least-8-chars"
+      # Public HTTPS origin for Web Push VAPID sub, invite links, board pairing, and CSRF checks.
+      # TODAY_ORIGIN: "https://today.example.com"
+      TODAY_WEB_DIST: /srv/web
+    volumes:
+      - ./data:/data
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- \"http://127.0.0.1:$${TODAY_ADDR##*:}/healthz\" >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  # Optional rolling auto-updater (disabled by default).
+  # Enable with: docker compose --profile auto-update up -d
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: today-watchtower
+    profiles: ["auto-update"]
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --label-enable --cleanup --interval 21600
