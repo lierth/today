@@ -96,11 +96,12 @@ type StatsPayload struct {
 
 // SidebarCounts holds live open counts for navigation rails.
 type SidebarCounts struct {
-	Today      int            `json:"today"`
-	Inbox      int            `json:"inbox"`
-	Upcoming   int            `json:"upcoming"`
-	Categories map[string]int `json:"categories"`
-	Tags       map[string]int `json:"tags"`
+	Today            int            `json:"today"`
+	Inbox            int            `json:"inbox"`
+	Upcoming         int            `json:"upcoming"`
+	SubscriptionsDue int            `json:"subscriptions_due"`
+	Categories       map[string]int `json:"categories"`
+	Tags             map[string]int `json:"tags"`
 }
 
 var statsWeekdaysZH = [7]string{"日", "一", "二", "三", "四", "五", "六"}
@@ -515,6 +516,10 @@ func (s *Store) ComputeSidebarCounts(ctx context.Context, todayKey string) (Side
 		return SidebarCounts{}, err
 	}
 	tRows.Close()
+
+	if _, summary, err := s.ListSubscriptions(ctx, todayKey); err == nil {
+		out.SubscriptionsDue = summary.DueSoonCount
+	}
 
 	return out, nil
 }

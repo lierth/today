@@ -2,9 +2,13 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func openTestDaysHabitsStore(t *testing.T) *Store {
@@ -145,5 +149,185 @@ func TestHabitsMultiSubprojectStatsTimerAndTimeline(t *testing.T) {
 	orphan, err := st.DeleteHabitLog(ctx, logs[0].ID)
 	if err != nil || orphan != "11111111-1111-1111-1111-111111111111.jpg" {
 		t.Fatalf("expected orphan photo returned, got %q err=%v", orphan, err)
+	}
+}
+
+func TestDayEventHistoryResetCompleteDeleteAndSummaries(t *testing.T) {
+	st := openTestDaysHabitsStore(t)
+	now := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	st.SetNow(func() time.Time { return now })
+	ctx := context.Background()
+
+	// Missing event returns sql.ErrNoRows for ListDayEventLogs.
+	if _, err := st.ListDayEventLogs(ctx, "missing-id"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("expected sql.ErrNoRows for missing event, got %v", err)
+	}
+
+	// Countup event starts on 2026-01-01; zero history returns empty non-nil slice and omits summary.
+	cu, err := st.CreateDayEvent(ctx, DayEvent{
+		Title:      "戒糖",
+		Kind:       DayKindCountup,
+		TargetDate: "2026-01-01",
+	}, "2026-01-21")
+	if err != nil {
+		t.Fatalf("create countup: %v", err)
+	}
+	emptyLogs, err := st.ListDayEventLogs(ctx, cu.ID)
+	if err != nil || emptyLogs == nil || len(emptyLogs) != 0 {
+		t.Fatalf("expected empty non-nil logs, got %#v err=%v", emptyLogs, err)
+	}
+	listed, err := st.ListDayEvents(ctx, "2026-01-21")
+	if err != nil || len(listed) != 1 || listed[0].HistoryCount != 0 || listed[0].BestDays != 0 {
+		t.Fatalf("expected zero history summary, got %+v err=%v", listed, err)
+	}
+
+	// Reject invalid date format and non-countup resets.
+	if _, _, err := st.ResetCountupEvent(ctx, cu.ID, "2026-1-5", "", "2026-01-21"); err == nil {
+		t.Fatal("expected error for non-canonical date")
+	}
+
+	rev0 := st.Rev()
+	longNote := strings.Repeat("坚持", 120) // 240 runes -> truncated to 200.
+	// Reset #1 on 2026-01-21 (20 days elapsed).
+	cu1, log1, err := st.ResetCountupEvent(ctx, cu.ID, "", longNote, "2026-01-21")
+	if err != nil {
+		t.Fatalf("reset #1: %v", err)
+	}
+	if st.Rev() <= rev0 {
+		t.Fatal("expected BumpRev on ResetCountupEvent")
+	}
+	if cu1.TargetDate != "2026-01-21" || cu1.DaysDelta != 0 {
+		t.Fatalf("unexpected reset #1 event: %+v", cu1)
+	}
+	if log1.Kind != DayEventLogReset || log1.StartedDate != "2026-01-01" || log1.EndedDate != "2026-01-21" || log1.DurationDays != 20 {
+		t.Fatalf("unexpected reset #1 log: %+v", log1)
+	}
+	if utf8.RuneCountInString(log1.Note) != 200 {
+		t.Fatalf("expected note truncated to 200 runes, got %d", utf8.RuneCountInString(log1.Note))
+	}
+
+	// Reset #2 on 2026-01-31 (10 days elapsed). Advance today to 2026-02-25 so current streak (25) > max history (20).
+	now = now.Add(time.Minute)
+	cu2, log2, err := st.ResetCountupEvent(ctx, cu.ID, "2026-01-31", "聚餐破戒", "2026-02-25")
+	if err != nil {
+		t.Fatalf("reset #2: %v", err)
+	}
+	if log2.StartedDate != "2026-01-21" || log2.EndedDate != "2026-01-31" || log2.DurationDays != 10 {
+		t.Fatalf("unexpected reset #2 log: %+v", log2)
+	}
+	if cu2.HistoryCount != 2 || cu2.BestDays != 25 || cu2.LastDurationDays != 10 || cu2.LastLoggedDate != "2026-01-31" {
+		t.Fatalf("unexpected reset #2 summary: %+v", cu2)
+	}
+	// On 2026-02-05 (current streak 5 < max history 20), BestDays must be 20.
+	listed, err = st.ListDayEvents(ctx, "2026-02-05")
+	if err != nil || listed[0].BestDays != 20 || listed[0].HistoryCount != 2 || listed[0].LastDurationDays != 10 || listed[0].LastLoggedDate != "2026-01-31" {
+		t.Fatalf("expected best=20 count=2 last=10@2026-01-31, got %+v err=%v", listed[0], err)
+	}
+
+	// Recurring countdowns: weekly, monthly (Jan 31 -> Feb 28 clamp), yearly (2024-02-29 -> 2025-02-28 clamp).
+	once, err := st.CreateDayEvent(ctx, DayEvent{
+		Title:      "考试",
+		Kind:       DayKindCountdown,
+		TargetDate: "2026-06-01",
+		RepeatRule: DayRepeatNone,
+	}, "2026-01-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.ResetCountupEvent(ctx, once.ID, "2026-01-31", "", "2026-01-31"); err == nil {
+		t.Fatal("expected error resetting countdown event")
+	}
+	if _, _, err := st.CompleteRecurringDayEvent(ctx, once.ID, "2026-01-31", "", "2026-01-31"); err == nil {
+		t.Fatal("expected error completing one-off countdown")
+	}
+	if _, _, err := st.CompleteRecurringDayEvent(ctx, cu.ID, "2026-01-31", "", "2026-01-31"); err == nil {
+		t.Fatal("expected error completing countup event")
+	}
+
+	weekly, err := st.CreateDayEvent(ctx, DayEvent{
+		Title:            "周报",
+		Kind:             DayKindCountdown,
+		TargetDate:       "2026-02-01",
+		RepeatRule:       DayRepeatWeekly,
+		RemindDaysBefore: 1,
+	}, "2026-02-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wEv, wLog, err := st.CompleteRecurringDayEvent(ctx, weekly.ID, "2026-02-01", "按时提交", "2026-02-01")
+	if err != nil {
+		t.Fatalf("complete weekly: %v", err)
+	}
+	if wEv.TargetDate != "2026-02-08" || wLog.Kind != DayEventLogCycle || wLog.DurationDays != 0 || wLog.StartedDate != "2026-02-01" {
+		t.Fatalf("unexpected weekly completion: ev=%+v log=%+v", wEv, wLog)
+	}
+	wEv2, wLog2, err := st.CompleteRecurringDayEvent(ctx, weekly.ID, "2026-02-08", "", "2026-02-08")
+	if err != nil {
+		t.Fatalf("complete weekly #2: %v", err)
+	}
+	if wEv2.TargetDate != "2026-02-15" || wLog2.DurationDays != 7 || wEv2.HistoryCount != 2 || wEv2.LastDurationDays != 7 {
+		t.Fatalf("unexpected weekly completion #2: ev=%+v log=%+v", wEv2, wLog2)
+	}
+
+	monthly, err := st.CreateDayEvent(ctx, DayEvent{
+		Title:            "房租",
+		Kind:             DayKindCountdown,
+		TargetDate:       "2026-01-31",
+		RepeatRule:       DayRepeatMonthly,
+		RemindDaysBefore: 3,
+	}, "2026-01-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MarkDayReminderSent(ctx, monthly.ID, "2026-01-31:2026-01-31"); err != nil {
+		t.Fatal(err)
+	}
+	mEv, mLog, err := st.CompleteRecurringDayEvent(ctx, monthly.ID, "2026-01-31", "", "2026-01-31")
+	if err != nil {
+		t.Fatalf("complete monthly: %v", err)
+	}
+	if mEv.TargetDate != "2026-02-28" || mEv.ReminderSentFor != "" || mLog.StartedDate != "2026-01-31" {
+		t.Fatalf("expected monthly clamped to 2026-02-28 and reminder cleared, got ev=%+v log=%+v", mEv, mLog)
+	}
+
+	yearly, err := st.CreateDayEvent(ctx, DayEvent{
+		Title:      "闰日纪念",
+		Kind:       DayKindCountdown,
+		TargetDate: "2024-02-29",
+		RepeatRule: DayRepeatYearly,
+	}, "2024-02-29")
+	if err != nil {
+		t.Fatal(err)
+	}
+	yEv, _, err := st.CompleteRecurringDayEvent(ctx, yearly.ID, "2024-02-29", "", "2024-02-29")
+	if err != nil {
+		t.Fatalf("complete yearly: %v", err)
+	}
+	if yEv.TargetDate != "2025-02-28" {
+		t.Fatalf("expected yearly clamped to 2025-02-28, got %s", yEv.TargetDate)
+	}
+
+	// Delete single log (missing -> sql.ErrNoRows) and verify updated count.
+	if err := st.DeleteDayEventLog(ctx, cu.ID, "no-such-log"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("expected sql.ErrNoRows for missing log, got %v", err)
+	}
+	if err := st.DeleteDayEventLog(ctx, cu.ID, log1.ID); err != nil {
+		t.Fatalf("delete log1: %v", err)
+	}
+	afterLogs, err := st.ListDayEventLogs(ctx, cu.ID)
+	if err != nil || len(afterLogs) != 1 || afterLogs[0].ID != log2.ID {
+		t.Fatalf("expected 1 remaining log, got %+v err=%v", afterLogs, err)
+	}
+
+	// Delete parent event cascades log cleanup.
+	if err := st.DeleteDayEvent(ctx, cu.ID); err != nil {
+		t.Fatalf("delete countup: %v", err)
+	}
+	var remaining int
+	if err := st.readDB().QueryRowContext(ctx, `SELECT COUNT(*) FROM days_event_logs WHERE event_id = ?`, cu.ID).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 {
+		t.Fatalf("expected 0 orphan logs after event delete, got %d", remaining)
 	}
 }

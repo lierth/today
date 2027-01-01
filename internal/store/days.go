@@ -51,8 +51,82 @@ type DayEvent struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 
 	// Computed fields populated relative to todayKey when listing.
-	NextDate  string `json:"next_date,omitempty"`
-	DaysDelta int    `json:"days_delta"`
+	NextDate         string `json:"next_date,omitempty"`
+	DaysDelta        int    `json:"days_delta"`
+	HistoryCount     int    `json:"history_count,omitempty"`
+	BestDays         int    `json:"best_days,omitempty"`
+	LastDurationDays int    `json:"last_duration_days,omitempty"`
+	LastLoggedDate   string `json:"last_logged_date,omitempty"`
+}
+
+// DayEventLog kinds distinguish countup reset archives from recurring countdown cycles.
+const (
+	DayEventLogReset = "reset"
+	DayEventLogCycle = "cycle"
+)
+
+// DayEventLog records a historical countup reset or completed recurring countdown cycle.
+type DayEventLog struct {
+	ID           string    `json:"id"`
+	EventID      string    `json:"event_id"`
+	Kind         string    `json:"kind"` // "reset" | "cycle"
+	StartedDate  string    `json:"started_date,omitempty"`
+	EndedDate    string    `json:"ended_date"`
+	DurationDays int       `json:"duration_days"`
+	Note         string    `json:"note,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+type dayLogSummary struct {
+	count    int
+	maxDur   int
+	lastDur  int
+	lastDate string
+}
+
+const maxDayLogNoteRunes = 200
+
+func normalizeDayLogNote(note string) string {
+	note = strings.TrimSpace(note)
+	runes := []rune(note)
+	if len(runes) > maxDayLogNoteRunes {
+		return string(runes[:maxDayLogNoteRunes])
+	}
+	return note
+}
+
+func parseStrictDateOnly(raw string) (time.Time, string, error) {
+	s := strings.TrimSpace(raw)
+	t, err := time.Parse("2006-01-02", s)
+	if err != nil || t.Format("2006-01-02") != s {
+		return time.Time{}, "", errors.New("日期格式无效，应为 YYYY-MM-DD")
+	}
+	return t, s, nil
+}
+
+func daysBetweenDates(start, end string) int {
+	a, err1 := parseDateOnly(start)
+	b, err2 := parseDateOnly(end)
+	if err1 != nil || err2 != nil {
+		return 0
+	}
+	return int(b.Sub(a).Hours() / 24)
+}
+
+func applyDayLogSummaryFields(e *DayEvent, sum dayLogSummary) {
+	if sum.count <= 0 {
+		return
+	}
+	e.HistoryCount = sum.count
+	e.LastDurationDays = sum.lastDur
+	e.LastLoggedDate = sum.lastDate
+	if e.Kind == DayKindCountup {
+		best := sum.maxDur
+		if e.DaysDelta > best {
+			best = e.DaysDelta
+		}
+		e.BestDays = best
+	}
 }
 
 // DayEventPatch carries optional fields for updating a DayEvent.
@@ -200,6 +274,20 @@ func (s *Store) ListDayEvents(ctx context.Context, todayKey string) ([]DayEvent,
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: list day events rows: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("store: close day events rows: %w", err)
+	}
+	if len(out) > 0 {
+		sums, err := s.loadDayLogSummaries(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		for i := range out {
+			if sum, ok := sums[out[i].ID]; ok {
+				applyDayLogSummaryFields(&out[i], sum)
+			}
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
@@ -445,15 +533,361 @@ func (s *Store) UpdateDayEvent(ctx context.Context, id string, patch DayEventPat
 	return cur, nil
 }
 
-// DeleteDayEvent permanently removes a DayEvent.
+// DeleteDayEvent permanently removes a DayEvent and its history logs.
 func (s *Store) DeleteDayEvent(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM days_events WHERE id = ?`, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: begin delete day event: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx, `DELETE FROM days_events WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("store: delete day event: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM days_event_logs WHERE event_id = ?`, id); err != nil {
+		return fmt.Errorf("store: delete day event logs: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: commit delete day event: %w", err)
+	}
+	s.BumpRev()
+	return nil
+}
+
+func (s *Store) loadDayLogSummaries(ctx context.Context, eventID string) (map[string]dayLogSummary, error) {
+	where := ""
+	var args []any
+	if eventID != "" {
+		where = "WHERE event_id = ?"
+		args = append(args, eventID)
+	}
+	query := fmt.Sprintf(`
+		SELECT event_id, cnt, max_dur, last_dur, last_date
+		FROM (
+			SELECT event_id,
+			       duration_days AS last_dur,
+			       ended_date AS last_date,
+			       COUNT(*) OVER (PARTITION BY event_id) AS cnt,
+			       MAX(duration_days) OVER (PARTITION BY event_id) AS max_dur,
+			       ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY ended_date DESC, created_at DESC) AS rn
+			FROM days_event_logs
+			%s
+		)
+		WHERE rn = 1`, where)
+	rows, err := s.readDB().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: load day log summaries: %w", err)
+	}
+	defer rows.Close()
+
+	out := make(map[string]dayLogSummary)
+	for rows.Next() {
+		var id string
+		var sum dayLogSummary
+		if err := rows.Scan(&id, &sum.count, &sum.maxDur, &sum.lastDur, &sum.lastDate); err != nil {
+			return nil, fmt.Errorf("store: scan day log summary: %w", err)
+		}
+		out[id] = sum
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: day log summary rows: %w", err)
+	}
+	return out, nil
+}
+
+func scanDayEventLog(s dayRowScanner) (DayEventLog, error) {
+	var l DayEventLog
+	var createdRaw string
+	if err := s.Scan(&l.ID, &l.EventID, &l.Kind, &l.StartedDate, &l.EndedDate, &l.DurationDays, &l.Note, &createdRaw); err != nil {
+		return DayEventLog{}, err
+	}
+	if t := parseTime(createdRaw); t != nil {
+		l.CreatedAt = *t
+	}
+	return l, nil
+}
+
+// ListDayEventLogs lists archived reset/cycle logs for a single DayEvent.
+// Returns sql.ErrNoRows if the parent event does not exist.
+func (s *Store) ListDayEventLogs(ctx context.Context, eventID string) ([]DayEventLog, error) {
+	eventID = strings.TrimSpace(eventID)
+	if eventID == "" {
+		return nil, sql.ErrNoRows
+	}
+	var exists int
+	if err := s.readDB().QueryRowContext(ctx, `SELECT 1 FROM days_events WHERE id = ?`, eventID).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, sql.ErrNoRows
+		}
+		return nil, fmt.Errorf("store: check day event: %w", err)
+	}
+	rows, err := s.readDB().QueryContext(ctx, `
+		SELECT id, event_id, kind, started_date, ended_date, duration_days, note, created_at
+		FROM days_event_logs
+		WHERE event_id = ?
+		ORDER BY ended_date DESC, created_at DESC`, eventID)
+	if err != nil {
+		return nil, fmt.Errorf("store: list day event logs: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]DayEventLog, 0)
+	for rows.Next() {
+		l, err := scanDayEventLog(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: scan day event log: %w", err)
+		}
+		out = append(out, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list day event logs rows: %w", err)
+	}
+	return out, nil
+}
+
+// ListAllDayEventLogs returns all day event logs for account export.
+func (s *Store) ListAllDayEventLogs(ctx context.Context, limit int) ([]DayEventLog, error) {
+	if limit <= 0 {
+		limit = 10000
+	}
+	rows, err := s.readDB().QueryContext(ctx, `
+		SELECT id, event_id, kind, started_date, ended_date, duration_days, note, created_at
+		FROM days_event_logs
+		ORDER BY ended_date DESC, created_at DESC
+		LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: list all day event logs: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]DayEventLog, 0)
+	for rows.Next() {
+		l, err := scanDayEventLog(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: scan day event log: %w", err)
+		}
+		out = append(out, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list all day event logs rows: %w", err)
+	}
+	return out, nil
+}
+
+// ResetCountupEvent archives the elapsed streak of a countup event and restarts it from resetDate.
+func (s *Store) ResetCountupEvent(ctx context.Context, eventID, resetDate, note, todayKey string) (DayEvent, DayEventLog, error) {
+	eventID = strings.TrimSpace(eventID)
+	if eventID == "" {
+		return DayEvent{}, DayEventLog{}, ErrNotFound
+	}
+	if strings.TrimSpace(resetDate) == "" {
+		resetDate = todayKey
+	}
+	_, normalizedDate, err := parseStrictDateOnly(resetDate)
+	if err != nil {
+		return DayEvent{}, DayEventLog{}, err
+	}
+	note = normalizeDayLogNote(note)
+	now := s.Now().UTC()
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: begin reset countup: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	row := tx.QueryRowContext(ctx, `
+		SELECT id, title, kind, target_date, repeat_rule, icon, color,
+		       pinned, remind_days_before, reminder_sent_for, done, done_at,
+		       notes, sort_order, created_at, updated_at
+		FROM days_events WHERE id = ?`, eventID)
+	cur, err := scanDayEvent(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return DayEvent{}, DayEventLog{}, ErrNotFound
+	}
+	if err != nil {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: load countup for reset: %w", err)
+	}
+	if cur.Kind != DayKindCountup {
+		return DayEvent{}, DayEventLog{}, errors.New("仅正数日事件支持重新开始")
+	}
+
+	duration := daysBetweenDates(cur.TargetDate, normalizedDate)
+	if duration < 0 {
+		duration = 0
+	}
+	logEntry := DayEventLog{
+		ID:           uuid.NewString(),
+		EventID:      cur.ID,
+		Kind:         DayEventLogReset,
+		StartedDate:  cur.TargetDate,
+		EndedDate:    normalizedDate,
+		DurationDays: duration,
+		Note:         note,
+		CreatedAt:    now,
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO days_event_logs (id, event_id, kind, started_date, ended_date, duration_days, note, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		logEntry.ID, logEntry.EventID, logEntry.Kind, logEntry.StartedDate,
+		logEntry.EndedDate, logEntry.DurationDays, logEntry.Note, timeStr(logEntry.CreatedAt),
+	); err != nil {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: insert countup reset log: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE days_events SET target_date = ?, updated_at = ? WHERE id = ?`,
+		normalizedDate, timeStr(now), cur.ID,
+	); err != nil {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: update countup start date: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: commit reset countup: %w", err)
+	}
+	s.BumpRev()
+
+	cur.TargetDate = normalizedDate
+	cur.UpdatedAt = now
+	cur.NextDate, cur.DaysDelta = ComputeDayProjection(cur, todayKey)
+	if sums, err := s.loadDayLogSummaries(ctx, cur.ID); err == nil {
+		if sum, ok := sums[cur.ID]; ok {
+			applyDayLogSummaryFields(&cur, sum)
+		}
+	}
+	return cur, logEntry, nil
+}
+
+// CompleteRecurringDayEvent archives the completed round of a recurring countdown and advances target_date by one cycle.
+func (s *Store) CompleteRecurringDayEvent(ctx context.Context, eventID, completedDate, note, todayKey string) (DayEvent, DayEventLog, error) {
+	eventID = strings.TrimSpace(eventID)
+	if eventID == "" {
+		return DayEvent{}, DayEventLog{}, ErrNotFound
+	}
+	if strings.TrimSpace(completedDate) == "" {
+		completedDate = todayKey
+	}
+	compTime, normalizedDate, err := parseStrictDateOnly(completedDate)
+	if err != nil {
+		return DayEvent{}, DayEventLog{}, err
+	}
+	note = normalizeDayLogNote(note)
+	now := s.Now().UTC()
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: begin complete day event: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	row := tx.QueryRowContext(ctx, `
+		SELECT id, title, kind, target_date, repeat_rule, icon, color,
+		       pinned, remind_days_before, reminder_sent_for, done, done_at,
+		       notes, sort_order, created_at, updated_at
+		FROM days_events WHERE id = ?`, eventID)
+	cur, err := scanDayEvent(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return DayEvent{}, DayEventLog{}, ErrNotFound
+	}
+	if err != nil {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: load recurring day event: %w", err)
+	}
+	if cur.Kind != DayKindCountdown || cur.RepeatRule == DayRepeatNone {
+		return DayEvent{}, DayEventLog{}, errors.New("仅重复型倒计时支持完成本轮")
+	}
+
+	var nextTarget string
+	switch cur.RepeatRule {
+	case DayRepeatWeekly:
+		nextTarget = compTime.AddDate(0, 0, 7).Format("2006-01-02")
+	case DayRepeatMonthly:
+		nextTarget = clampMonthDay(compTime.Year(), compTime.Month()+1, compTime.Day()).Format("2006-01-02")
+	case DayRepeatYearly:
+		nextTarget = clampMonthDay(compTime.Year()+1, compTime.Month(), compTime.Day()).Format("2006-01-02")
+	default:
+		return DayEvent{}, DayEventLog{}, errors.New("仅重复型倒计时支持完成本轮")
+	}
+
+	startedDate, _ := ComputeDayProjection(cur, normalizedDate)
+	if startedDate == "" {
+		startedDate = cur.TargetDate
+	}
+
+	duration := 0
+	var lastEnded string
+	err = tx.QueryRowContext(ctx, `
+		SELECT ended_date FROM days_event_logs
+		WHERE event_id = ? AND kind = ?
+		ORDER BY ended_date DESC, created_at DESC LIMIT 1`,
+		cur.ID, DayEventLogCycle,
+	).Scan(&lastEnded)
+	if err == nil && lastEnded != "" {
+		if d := daysBetweenDates(lastEnded, normalizedDate); d > 0 {
+			duration = d
+		}
+	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: load last cycle log: %w", err)
+	}
+
+	logEntry := DayEventLog{
+		ID:           uuid.NewString(),
+		EventID:      cur.ID,
+		Kind:         DayEventLogCycle,
+		StartedDate:  startedDate,
+		EndedDate:    normalizedDate,
+		DurationDays: duration,
+		Note:         note,
+		CreatedAt:    now,
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO days_event_logs (id, event_id, kind, started_date, ended_date, duration_days, note, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		logEntry.ID, logEntry.EventID, logEntry.Kind, logEntry.StartedDate,
+		logEntry.EndedDate, logEntry.DurationDays, logEntry.Note, timeStr(logEntry.CreatedAt),
+	); err != nil {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: insert day cycle log: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE days_events SET target_date = ?, reminder_sent_for = '', updated_at = ? WHERE id = ?`,
+		nextTarget, timeStr(now), cur.ID,
+	); err != nil {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: advance recurring day target: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return DayEvent{}, DayEventLog{}, fmt.Errorf("store: commit complete day event: %w", err)
+	}
+	s.BumpRev()
+
+	cur.TargetDate = nextTarget
+	cur.ReminderSentFor = ""
+	cur.UpdatedAt = now
+	cur.NextDate, cur.DaysDelta = ComputeDayProjection(cur, todayKey)
+	if sums, err := s.loadDayLogSummaries(ctx, cur.ID); err == nil {
+		if sum, ok := sums[cur.ID]; ok {
+			applyDayLogSummaryFields(&cur, sum)
+		}
+	}
+	return cur, logEntry, nil
+}
+
+// DeleteDayEventLog deletes a single archived log belonging to eventID.
+// Returns sql.ErrNoRows if no matching log exists.
+func (s *Store) DeleteDayEventLog(ctx context.Context, eventID, logID string) error {
+	eventID = strings.TrimSpace(eventID)
+	logID = strings.TrimSpace(logID)
+	if eventID == "" || logID == "" {
+		return sql.ErrNoRows
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM days_event_logs WHERE id = ? AND event_id = ?`, logID, eventID)
+	if err != nil {
+		return fmt.Errorf("store: delete day event log: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	s.BumpRev()
 	return nil
 }
 

@@ -543,6 +543,88 @@ func (s *Store) migrate(ctx context.Context) error {
 		}
 	}
 
+	if version < 12 {
+		for _, stmt := range []string{
+			`CREATE TABLE IF NOT EXISTS subscriptions (
+				id TEXT PRIMARY KEY,
+				name TEXT NOT NULL,
+				amount_cents INTEGER NOT NULL DEFAULT 0,
+				currency TEXT NOT NULL DEFAULT 'CNY',
+				cycle TEXT NOT NULL DEFAULT 'monthly',
+				next_date TEXT NOT NULL,
+				auto_renew INTEGER NOT NULL DEFAULT 1,
+				remind_days_before INTEGER NOT NULL DEFAULT 3,
+				reminder_sent_for TEXT NOT NULL DEFAULT '',
+				status TEXT NOT NULL DEFAULT 'active',
+				category TEXT NOT NULL DEFAULT 'other',
+				manage_url TEXT NOT NULL DEFAULT '',
+				notes TEXT NOT NULL DEFAULT '',
+				created_at DATETIME NOT NULL,
+				updated_at DATETIME NOT NULL
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status)`,
+			`PRAGMA user_version = 12`,
+		} {
+			if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("store: migrate v12: %w", err)
+			}
+		}
+	}
+
+	if version < 13 {
+		for _, stmt := range []string{
+			`CREATE TABLE IF NOT EXISTS days_event_logs (
+				id            TEXT PRIMARY KEY,
+				event_id      TEXT NOT NULL,
+				kind          TEXT NOT NULL,
+				started_date  TEXT NOT NULL DEFAULT '',
+				ended_date    TEXT NOT NULL,
+				duration_days INTEGER NOT NULL DEFAULT 0,
+				note          TEXT NOT NULL DEFAULT '',
+				created_at    TEXT NOT NULL
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_days_event_logs_event ON days_event_logs(event_id, ended_date DESC, created_at DESC)`,
+			`PRAGMA user_version = 13`,
+		} {
+			if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("store: migrate v13: %w", err)
+			}
+		}
+	}
+
+	if version < 14 {
+		for _, stmt := range []string{
+			`CREATE TABLE IF NOT EXISTS subscription_logs (
+				id               TEXT PRIMARY KEY,
+				subscription_id  TEXT NOT NULL,
+				paid_date        TEXT NOT NULL,
+				amount_cents     INTEGER NOT NULL,
+				currency         TEXT NOT NULL,
+				amount_cny_cents INTEGER NOT NULL,
+				cycle            TEXT NOT NULL,
+				period_start     TEXT NOT NULL DEFAULT '',
+				period_end       TEXT NOT NULL DEFAULT '',
+				note             TEXT NOT NULL DEFAULT '',
+				created_at       TEXT NOT NULL
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_subscription_logs_sub ON subscription_logs(subscription_id, paid_date DESC, created_at DESC)`,
+			`PRAGMA user_version = 14`,
+		} {
+			if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("store: migrate v14: %w", err)
+			}
+		}
+	}
+
+	if version < 15 {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE subscriptions ADD COLUMN icon TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+			return fmt.Errorf("store: migrate v15: %w", err)
+		}
+		if _, err := s.db.ExecContext(ctx, `PRAGMA user_version = 15`); err != nil {
+			return fmt.Errorf("store: migrate v15 version: %w", err)
+		}
+	}
+
 	return nil
 }
 
