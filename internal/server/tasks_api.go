@@ -573,6 +573,7 @@ func (s *Server) reminderLoop(ctx context.Context) {
 func (s *Server) dispatchAllPushAlerts(ctx context.Context) {
 	s.dispatchDueReminders(ctx)
 	s.dispatchDueDayReminders(ctx)
+	s.dispatchDueSubscriptionReminders(ctx)
 	s.dispatchOverdueSummary(ctx)
 	s.dispatchDeviceAlerts(ctx)
 }

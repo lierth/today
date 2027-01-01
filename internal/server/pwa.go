@@ -21,7 +21,7 @@ var swScripts = []string{
 	"registerSW.js",
 }
 
-func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) resolveBuildID() string {
 	// Prefer build-id.txt shipped alongside the built web bundle so server
 	// and Vite client build IDs always agree (preventing infinite reload loops).
 	// Never fall back to a per-process random instanceID.
@@ -34,6 +34,21 @@ func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 	if buildID == "" {
 		buildID = "dev"
 	}
+	return buildID
+}
+
+func (s *Server) currentBuildID() string {
+	if s.cfg.Dev {
+		return s.resolveBuildID()
+	}
+	s.buildIDOnce.Do(func() {
+		s.buildIDVal = s.resolveBuildID()
+	})
+	return s.buildIDVal
+}
+
+func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
+	buildID := s.currentBuildID()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	_ = json.NewEncoder(w).Encode(map[string]string{

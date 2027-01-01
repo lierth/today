@@ -416,6 +416,19 @@ func TestPWAVersionManifestAndCacheHeaders(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &ver); err != nil || ver["version"] == "" || ver["build_id"] == "" {
 		t.Fatalf("bad /api/version body: %s", raw)
 	}
+	if got := resp.Header.Get("X-Today-Build"); got != ver["build_id"] {
+		t.Fatalf("/api/version X-Today-Build = %q, want %q", got, ver["build_id"])
+	}
+
+	// Non-version unauthenticated /api/ response must carry the same X-Today-Build header.
+	resp = e.get("/api/v2/today")
+	_ = e.readBody(resp)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauth /api/v2/today = %d, want 401", resp.StatusCode)
+	}
+	if got := resp.Header.Get("X-Today-Build"); got != ver["build_id"] {
+		t.Fatalf("unauth /api/v2/today X-Today-Build = %q, want %q", got, ver["build_id"])
+	}
 
 	// /manifest.webmanifest: no theme_color, no-store, Vary: Cookie, Accept-Language.
 	resp = e.get("/manifest.webmanifest")
@@ -512,6 +525,14 @@ func TestPWAVersionManifestAndCacheHeaders(t *testing.T) {
 	}
 
 	e.login(e.password())
+	resp = e.get("/api/v2/today")
+	_ = e.readBody(resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("/api/v2/today = %d, want 200", resp.StatusCode)
+	}
+	if got := resp.Header.Get("X-Today-Build"); got != ver["build_id"] {
+		t.Fatalf("/api/v2/today X-Today-Build = %q, want %q", got, ver["build_id"])
+	}
 	for _, page := range []string{"/", "/index.html"} {
 		resp = e.get(page)
 		_ = e.readBody(resp)

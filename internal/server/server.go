@@ -90,9 +90,11 @@ type Server struct {
 	// two clocks would be a fresh time bomb in every hand-written date.
 	now func() time.Time
 
-	startedAt  time.Time
-	frameSeq   atomic.Uint64
-	instanceID string
+	startedAt   time.Time
+	frameSeq    atomic.Uint64
+	instanceID  string
+	buildIDOnce sync.Once
+	buildIDVal  string
 
 	settingsMu sync.Mutex
 	onSettings func(old, new map[string]string)
@@ -133,6 +135,8 @@ type Server struct {
 	holidayMu        sync.Mutex
 	holidayOverrides map[string]frame.HolidayOverride
 	holidayURLs      []string // optional override for tests
+
+	fxSources []fxSourceSpec // optional override for tests
 
 	weather *weather.Client
 	// outbound is the one client for requests that leave this machine. It
@@ -236,6 +240,11 @@ func (s *Server) withOriginCheck(next http.Handler) http.Handler {
 		// A browser must not re-interpret a JSON error or a PNG as HTML, and
 		// the value is harmless for the pages, so it goes on every answer.
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			if bid := s.currentBuildID(); bid != "" {
+				w.Header().Set("X-Today-Build", bid)
+			}
+		}
 		if !checkWriteOriginWithAllowed(r, s.cfg.Origin) {
 			// The React page and the app's fetch both send one of the headers
 			// checkWriteOrigin accepts, so this only fires for a stranger's
@@ -321,6 +330,7 @@ func (s *Server) Start(ctx context.Context) error {
 	// the hook here means both entry points (the app and todayd) get it.
 	s.installBackupHook()
 	s.loadHolidayCache()
+	s.loadFXCache()
 	if err := s.listen(s.Addr(), s.cfg.FallbackPort); err != nil {
 		return err
 	}
@@ -337,7 +347,7 @@ func (s *Server) Start(ctx context.Context) error {
 	go func() {
 		defer close(done)
 		var wg sync.WaitGroup
-		wg.Add(2)
+		wg.Add(3)
 		go func() {
 			defer wg.Done()
 			s.reminderLoop(tickCtx)
@@ -345,6 +355,10 @@ func (s *Server) Start(ctx context.Context) error {
 		go func() {
 			defer wg.Done()
 			s.holidayLoop(tickCtx)
+		}()
+		go func() {
+			defer wg.Done()
+			s.fxLoop(tickCtx)
 		}()
 		s.tick(tickCtx)
 		wg.Wait()

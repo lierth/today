@@ -851,3 +851,8 @@ func (svc *Service) HeaderWeather(ctx context.Context, deviceID string, hint Hin
 		WindLevel: weather.WindForce(report.WindKph), TempC: report.TempC,
 		MaxC: report.MaxC, MinC: report.MinC}
 }
+
+// ListSubscriptions exposes local subscription projections to the Mac host.
+func (svc *Service) ListSubscriptions(ctx context.Context, todayKey string) ([]store.Subscription, store.SubscriptionsSummary, error) {
+	return svc.st.ListSubscriptions(ctx, todayKey)
+}

@@ -90,6 +90,8 @@ func (s *Server) routesV2() {
 	s.registerOrganizeAPI(m)
 	s.registerTasksAPI(m)
 	s.registerDaysAPI(m)
+	s.registerSubscriptionsAPI(m)
+	s.registerTimelineAPI(m)
 	s.registerHabitsAPI(m)
 	s.registerManageAPI(m)
 	s.registerUpdateAPI(m)
@@ -993,6 +995,11 @@ func (s *Server) apiAccountExport(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusInternalServerError, "导出倒数日失败")
 		return
 	}
+	daysLogs, err := t.st.ListAllDayEventLogs(ctx, 10000)
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, "导出时间节点历史失败")
+		return
+	}
 	habits, err := t.st.ListHabits(ctx, todayKey, true)
 	if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, "导出打卡失败")
@@ -1003,17 +1010,30 @@ func (s *Server) apiAccountExport(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusInternalServerError, "导出打卡记录失败")
 		return
 	}
+	subs, _, err := t.st.ListSubscriptions(ctx, todayKey)
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, "导出订阅失败")
+		return
+	}
+	subLogs, err := t.st.ListAllSubscriptionLogs(ctx)
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, "导出续费历史失败")
+		return
+	}
 	now := s.clock().In(loc)
 	payload := map[string]any{
-		"exported_at":  now.Format(time.RFC3339),
-		"username":     t.user.Username,
-		"display_name": t.user.DisplayName,
-		"items":        items,
-		"categories":   categories,
-		"tags":         tags,
-		"days":         days,
-		"habits":       habits,
-		"habit_logs":   habitLogs,
+		"exported_at":       now.Format(time.RFC3339),
+		"username":          t.user.Username,
+		"display_name":      t.user.DisplayName,
+		"items":             items,
+		"categories":        categories,
+		"tags":              tags,
+		"days":              days,
+		"days_logs":         daysLogs,
+		"habits":            habits,
+		"habit_logs":        habitLogs,
+		"subscriptions":     subs,
+		"subscription_logs": subLogs,
 	}
 	safeUser := t.user.Username
 	if safeUser == "" {

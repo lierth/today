@@ -93,7 +93,9 @@ const loginPageHeadBody = `
   .group { margin-bottom:13px; }
   .field { position:relative; display:flex; align-items:center; }
   input { width:100%; height:38px; padding:0 12px; color:inherit; background:var(--card);
-          border:1px solid var(--line); border-radius:9px; font:inherit; transition:border-color .15s, box-shadow .15s; }
+          border:1px solid var(--line); border-radius:9px; font:inherit; transition:border-color .15s, box-shadow .15s;
+          -webkit-user-select:text; user-select:text; caret-color:var(--accent); }
+  input::selection { background:var(--accent-soft); color:var(--fg); }
   .field input { padding-right:40px; }
   input:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); outline:none; }
   .toggle { position:absolute; right:4px; top:50%; transform:translateY(-50%); width:30px; height:30px;

@@ -431,12 +431,24 @@ func (s *Server) buildFrameFor(ctx context.Context, t *tenantHandle, r *http.Req
 	countdownTitle := ""
 	countdownDays := 0
 	hasCountdown := false
+	hasTodayPinnedCountdown := false
 	if events, err := t.st.ListDayEvents(ctx, todayKey); err == nil {
 		if best := pickBestFrameCountdown(events); best != nil {
 			countdownTitle = strings.TrimSpace(best.Title)
 			countdownDays = best.DaysDelta
 			hasCountdown = true
 			countdownText = formatFrameCountdownLang(best, lang)
+			hasTodayPinnedCountdown = best.Pinned && best.DaysDelta == 0
+		}
+	}
+	if !hasTodayPinnedCountdown {
+		if subs, _, err := t.st.ListSubscriptions(ctx, todayKey); err == nil {
+			if bestSub := pickFrameSubscriptionRenewal(subs); bestSub != nil {
+				countdownTitle = strings.TrimSpace(bestSub.Name)
+				countdownDays = bestSub.DaysDelta
+				hasCountdown = true
+				countdownText = formatFrameSubscriptionLang(bestSub, lang)
+			}
 		}
 	}
 	habitText := ""

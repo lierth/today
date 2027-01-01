@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,6 +18,10 @@ func (s *Server) registerDaysAPI(m *http.ServeMux) {
 	m.HandleFunc("POST /api/v2/days", s.requireSession(s.apiDaysCreate))
 	m.HandleFunc("PATCH /api/v2/days/{id}", s.requireSession(s.apiDaysUpdate))
 	m.HandleFunc("DELETE /api/v2/days/{id}", s.requireSession(s.apiDaysDelete))
+	m.HandleFunc("GET /api/v2/days/{id}/history", s.requireSession(s.apiDaysHistoryList))
+	m.HandleFunc("POST /api/v2/days/{id}/reset", s.requireSession(s.apiDaysReset))
+	m.HandleFunc("POST /api/v2/days/{id}/complete", s.requireSession(s.apiDaysComplete))
+	m.HandleFunc("DELETE /api/v2/days/{id}/history/{logId}", s.requireSession(s.apiDaysHistoryDelete))
 }
 
 func (s *Server) localTodayKeyFor(ctx context.Context, st *store.Store) (string, *time.Location) {
@@ -150,6 +155,107 @@ func (s *Server) apiDaysDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) apiDaysHistoryList(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeAPIError(w, http.StatusBadRequest, "缺少事件编号")
+		return
+	}
+	logs, err := s.tenantFor(r).st.ListDayEventLogs(r.Context(), id)
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, store.ErrNotFound) {
+		writeAPIError(w, http.StatusNotFound, "事件不存在")
+		return
+	}
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, "历史记录读取失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"logs": logs})
+}
+
+func (s *Server) apiDaysReset(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeAPIError(w, http.StatusBadRequest, "缺少事件编号")
+		return
+	}
+	var body struct {
+		Date string `json:"date"`
+		Note string `json:"note"`
+	}
+	if r.ContentLength != 0 && !decodeJSON(w, r, &body) {
+		return
+	}
+	t := s.tenantFor(r)
+	todayKey, _ := s.localTodayKeyFor(r.Context(), t.st)
+	ev, logEntry, err := t.st.ResetCountupEvent(r.Context(), id, body.Date, body.Note, todayKey)
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, sql.ErrNoRows) {
+		writeAPIError(w, http.StatusNotFound, "事件不存在")
+		return
+	}
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, cleanDayErr(err, "重新开始失败"))
+		return
+	}
+	s.ForceFullRefresh()
+	writeJSON(w, http.StatusOK, map[string]any{"event": ev, "log": logEntry})
+}
+
+func (s *Server) apiDaysComplete(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeAPIError(w, http.StatusBadRequest, "缺少事件编号")
+		return
+	}
+	var body struct {
+		Date string `json:"date"`
+		Note string `json:"note"`
+	}
+	if r.ContentLength != 0 && !decodeJSON(w, r, &body) {
+		return
+	}
+	t := s.tenantFor(r)
+	todayKey, _ := s.localTodayKeyFor(r.Context(), t.st)
+	ev, logEntry, err := t.st.CompleteRecurringDayEvent(r.Context(), id, body.Date, body.Note, todayKey)
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, sql.ErrNoRows) {
+		writeAPIError(w, http.StatusNotFound, "事件不存在")
+		return
+	}
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, cleanDayErr(err, "完成本轮失败"))
+		return
+	}
+	s.ForceFullRefresh()
+	writeJSON(w, http.StatusOK, map[string]any{"event": ev, "log": logEntry})
+}
+
+func (s *Server) apiDaysHistoryDelete(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	logID := strings.TrimSpace(r.PathValue("logId"))
+	if id == "" || logID == "" {
+		writeAPIError(w, http.StatusBadRequest, "缺少参数")
+		return
+	}
+	err := s.tenantFor(r).st.DeleteDayEventLog(r.Context(), id, logID)
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, store.ErrNotFound) {
+		writeAPIError(w, http.StatusNotFound, "历史记录不存在")
+		return
+	}
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, "删除历史记录失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func cleanDayErr(err error, fallback string) string {
+	msg := strings.TrimSpace(err.Error())
+	if msg == "" || strings.Contains(msg, "store:") || strings.Contains(msg, "sql:") {
+		return fallback
+	}
+	return msg
 }
 
 // dispatchDueDayReminders sends Web Push notifications once per day at/after 09:00

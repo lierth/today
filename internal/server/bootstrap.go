@@ -194,6 +194,7 @@ func (s *Server) apiBootstrap(w http.ResponseWriter, r *http.Request) {
 		tags         []store.Tag
 		habitsData   map[string]any
 		daysData     map[string]any
+		subsData     map[string]any
 		devicesData  map[string]any
 		settingsData map[string]any
 		accountData  map[string]any
@@ -211,7 +212,14 @@ func (s *Server) apiBootstrap(w http.ResponseWriter, r *http.Request) {
 		errMu.Unlock()
 	}
 
-	wg.Add(10)
+	wg.Add(11)
+	go func() {
+		defer wg.Done()
+		var err error
+		if subsData, err = s.buildSubscriptionsPayload(ctx, t); err != nil {
+			recordErr("订阅列表读取失败")
+		}
+	}()
 	go func() {
 		defer wg.Done()
 		focusData = s.loadFocusSession(ctx, t.st, s.clock())
@@ -295,8 +303,9 @@ func (s *Server) apiBootstrap(w http.ResponseWriter, r *http.Request) {
 		"categories": categories,
 		"tags":       tags,
 		"habits":     habitsData,
-		"days":       daysData,
-		"devices":    devicesData,
+		"days":          daysData,
+		"subscriptions": subsData,
+		"devices":       devicesData,
 		"settings":   settingsData,
 		"account":    accountData,
 		"focus":      focusData,
@@ -312,6 +321,8 @@ func etagEligiblePath(p string) bool {
 		"/api/v2/tags",
 		"/api/v2/habits",
 		"/api/v2/days",
+		"/api/v2/subscriptions",
+		"/api/v2/timeline",
 		"/api/v2/settings",
 		"/api/v2/inbox",
 		"/api/v2/upcoming",
