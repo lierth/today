@@ -1,0 +1,210 @@
+:root {
+  /* The panel compresses; a window gets the roomier row from the spec. */
+  --row: 40px;
+}
+
+:root[data-window='settings'] {
+  --row: 48px;
+  --ctl: 27px;
+}
+
+html,
+body,
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+}
+
+body {
+  /* The vibrancy behind the window is the surface. */
+  background: color-mix(in oklab, var(--bg) 93%, transparent);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--size-body);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* Values and errors are worth copying; buttons and labels are not. */
+button,
+[role='tab'],
+[role='radio'],
+label,
+.chip {
+  user-select: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+button,
+select,
+summary {
+  cursor: default;
+}
+
+a[href] {
+  cursor: pointer;
+}
+
+input:not([type='range']):not([type='checkbox']):not([type='radio']),
+textarea,
+[contenteditable='true'] {
+  cursor: text;
+}
+
+:disabled {
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+:root[data-opaque='true'] body,
+:root[data-window='settings'] body,
+:root[data-window='onboarding'] body {
+  background: var(--bg);
+}
+
+p,
+code,
+.version,
+.id {
+  user-select: text;
+}
+
+.expand-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-base, 300ms) var(--ease-out),
+    opacity var(--dur-base, 300ms) var(--ease-out);
+}
+.expand-collapse[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.expand-collapse > div {
+  overflow: hidden;
+}
+.expand-collapse[data-open='false'] {
+  pointer-events: none;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stack input:not([type='range']) {
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+.stack input::placeholder {
+  color: var(--faint);
+}
+.stack input:not([type='range']):focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: var(--ctl);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: var(--shadow-button);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out),
+    filter var(--dur-fast) var(--ease-out);
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+.btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.btn:disabled {
+  opacity: 0.5;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-fg);
+}
+.btn.primary:hover:not(:disabled) {
+  border-color: transparent;
+  filter: brightness(1.08);
+}
+.btn:is(.danger, .plain) {
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  color: var(--ctl-fg);
+}
+.btn.plain:hover:not(:disabled) {
+  background: var(--pill);
+  color: var(--fg);
+}
+.btn.danger:hover:not(:disabled) {
+  background: var(--error-soft);
+  color: var(--error);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}

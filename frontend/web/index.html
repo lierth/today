@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="zh-CN" data-style="slate">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#e7e9ee" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Today" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link
+      rel="icon"
+      href="/favicon-light.png"
+      type="image/png"
+      sizes="32x32"
+      media="(prefers-color-scheme: light)"
+    />
+    <link
+      rel="icon"
+      href="/favicon-dark.png"
+      type="image/png"
+      sizes="32x32"
+      media="(prefers-color-scheme: dark)"
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!-- iOS Splash Screens: 18 dark entries first, 18 light fallbacks last -->
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1320x2868.png"
+      media="(prefers-color-scheme: dark) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1290x2796.png"
+      media="(prefers-color-scheme: dark) and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1284x2778.png"
+      media="(prefers-color-scheme: dark) and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1260x2736.png"
+      media="(prefers-color-scheme: dark) and (device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1242x2688.png"
+      media="(prefers-color-scheme: dark) and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1206x2622.png"
+      media="(prefers-color-scheme: dark) and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1179x2556.png"
+      media="(prefers-color-scheme: dark) and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1170x2532.png"
+      media="(prefers-color-scheme: dark) and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1125x2436.png"
+      media="(prefers-color-scheme: dark) and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-960x2079.png"
+      media="(prefers-color-scheme: dark) and (device-width: 320px) and (device-height: 693px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-828x1792.png"
+      media="(prefers-color-scheme: dark) and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-750x1334.png"
+      media="(prefers-color-scheme: dark) and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-2064x2752.png"
+      media="(prefers-color-scheme: dark) and (device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-2048x2732.png"
+      media="(prefers-color-scheme: dark) and (device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1668x2420.png"
+      media="(prefers-color-scheme: dark) and (device-width: 834px) and (device-height: 1210px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1668x2388.png"
+      media="(prefers-color-scheme: dark) and (device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1640x2360.png"
+      media="(prefers-color-scheme: dark) and (device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/dark-1488x2266.png"
+      media="(prefers-color-scheme: dark) and (device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1320x2868.png"
+      media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1290x2796.png"
+      media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1284x2778.png"
+      media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1260x2736.png"
+      media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1242x2688.png"
+      media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1206x2622.png"
+      media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1179x2556.png"
+      media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1170x2532.png"
+      media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1125x2436.png"
+      media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-960x2079.png"
+      media="(device-width: 320px) and (device-height: 693px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-828x1792.png"
+      media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-750x1334.png"
+      media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-2064x2752.png"
+      media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-2048x2732.png"
+      media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1668x2420.png"
+      media="(device-width: 834px) and (device-height: 1210px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1668x2388.png"
+      media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1640x2360.png"
+      media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/splash/light-1488x2266.png"
+      media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+
+    <title>Today</title>
+    <style>
+      :root {
+        --boot-bg: #e7e9ee;
+        --boot-mark-bg: #14161c;
+        --boot-mark-fg: #f7f8fa;
+        --boot-track: rgba(20, 22, 28, 0.12);
+        --boot-accent: #3250d2;
+      }
+      html[data-theme='dark'] {
+        --boot-bg: #101217;
+        --boot-mark-bg: #eceef4;
+        --boot-mark-fg: #101217;
+        --boot-track: rgba(236, 238, 244, 0.16);
+        --boot-accent: #7da8ff;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme='light']) {
+          --boot-bg: #101217;
+          --boot-mark-bg: #eceef4;
+          --boot-mark-fg: #101217;
+          --boot-track: rgba(236, 238, 244, 0.16);
+          --boot-accent: #7da8ff;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--boot-bg);
+        color: #18181c;
+      }
+      body {
+        min-height: 100dvh;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme='light']),
+        html:not([data-theme='light']) body {
+          color: #eceef4;
+        }
+      }
+      .boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background: var(--boot-bg);
+        transition:
+          opacity 340ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .boot-splash.is-hidden {
+        opacity: 0;
+        transform: scale(1.028);
+        pointer-events: none;
+      }
+      .boot-emblem {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 64px;
+        height: 64px;
+      }
+      .boot-glow {
+        position: absolute;
+        inset: 4px;
+        border-radius: 999px;
+        background: radial-gradient(circle, var(--boot-accent) 0%, transparent 72%);
+        opacity: 0;
+        filter: blur(14px);
+        transform: scale(0.65);
+        animation: boot-glow-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+        will-change: transform, opacity;
+      }
+      .boot-mark {
+        position: relative;
+        width: 52px;
+        height: 52px;
+      }
+      .boot-line-1 {
+        transform-origin: 22px 26.75px;
+        animation: boot-horizon 340ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+        will-change: transform, opacity;
+      }
+      .boot-line-2 {
+        transform-origin: 22px 34.5px;
+        animation: boot-horizon 340ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+        will-change: transform, opacity;
+      }
+      .boot-sun {
+        animation: boot-sunrise 460ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+        will-change: transform, opacity;
+      }
+      .boot-wordmark {
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        color: var(--boot-mark-bg);
+        animation: boot-wordmark-in 360ms cubic-bezier(0.22, 1, 0.36, 1) 210ms both;
+        will-change: transform, opacity;
+      }
+      .boot-bar {
+        position: relative;
+        width: 56px;
+        height: 3px;
+        margin-top: 6px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--boot-track);
+      }
+      .boot-bar::after {
+        content: '';
+        position: absolute;
+        inset-block: 0;
+        left: 0;
+        width: 42%;
+        border-radius: 999px;
+        background: var(--boot-accent);
+        animation: boot-slide 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+        will-change: transform;
+      }
+      @keyframes boot-horizon {
+        0% {
+          opacity: 0;
+          transform: scaleX(0.2);
+        }
+        100% {
+          opacity: 1;
+          transform: scaleX(1);
+        }
+      }
+      @keyframes boot-sunrise {
+        0% {
+          opacity: 0.15;
+          transform: translateY(14px);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @keyframes boot-glow-in {
+        0% {
+          opacity: 0;
+          transform: scale(0.65);
+        }
+        100% {
+          opacity: 0.14;
+          transform: scale(1.05);
+        }
+      }
+      @keyframes boot-wordmark-in {
+        0% {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @keyframes boot-slide {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(250%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-splash {
+          transition: none;
+        }
+        .boot-glow,
+        .boot-line-1,
+        .boot-line-2,
+        .boot-sun,
+        .boot-wordmark,
+        .boot-bar::after {
+          animation: none;
+        }
+        .boot-glow {
+          opacity: 0.14;
+          transform: none;
+        }
+        .boot-line-1,
+        .boot-line-2,
+        .boot-sun,
+        .boot-wordmark {
+          opacity: 1;
+          transform: none;
+        }
+        .boot-bar::after {
+          left: 29%;
+          transform: none;
+        }
+      }
+    </style>
+    <script>
+      window.__TODAY_BOOT_TS__ = Date.now();
+      (function () {
+        try {
+          var rawMode = localStorage.getItem('today-theme') || 'system';
+          var legacyStyle = localStorage.getItem('today-ui-style') || '';
+          var sysDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var dark;
+          if (rawMode === 'dark') {
+            dark = true;
+          } else if (rawMode === 'light') {
+            dark = false;
+          } else if (rawMode === 'fixed') {
+            dark = legacyStyle === 'obsidian' || legacyStyle === 'graphite';
+          } else {
+            dark = Boolean(sysDark);
+          }
+          var style = dark ? 'graphite' : 'slate';
+          var bg = dark ? '#101217' : '#e7e9ee';
+          var fg = dark ? '#eceef4' : '#18181c';
+          var root = document.documentElement;
+          root.dataset.style = style;
+          root.dataset.theme = dark ? 'dark' : 'light';
+          root.classList.toggle('dark', dark);
+          root.style.colorScheme = dark ? 'dark' : 'light';
+          root.style.backgroundColor = bg;
+          root.style.color = fg;
+          root.style.setProperty('--boot-bg', bg);
+          root.style.setProperty('--boot-mark-bg', dark ? '#eceef4' : '#14161c');
+          root.style.setProperty('--boot-mark-fg', dark ? '#101217' : '#f7f8fa');
+          root.style.setProperty(
+            '--boot-track',
+            dark ? 'rgba(236, 238, 244, 0.16)' : 'rgba(20, 22, 28, 0.12)',
+          );
+          root.style.setProperty('--boot-accent', dark ? '#7da8ff' : '#3250d2');
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', bg);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="standalone-safe-top" aria-hidden="true"></div>
+    <div id="boot-splash" class="boot-splash" aria-hidden="true">
+      <div class="boot-emblem">
+        <div class="boot-glow"></div>
+        <svg class="boot-mark" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <clipPath id="boot-sun-clip">
+              <rect x="0" y="0" width="44" height="21" />
+            </clipPath>
+          </defs>
+          <g clip-path="url(#boot-sun-clip)">
+            <path
+              class="boot-sun"
+              fill="var(--boot-mark-bg)"
+              d="M8.5 20.75A13.5 13.5 0 0 1 35.5 20.75Z"
+            />
+          </g>
+          <path
+            class="boot-line-1"
+            fill="var(--boot-mark-bg)"
+            d="M7.5 24.25H36.5A2.5 2.5 0 0 1 36.5 29.25H7.5A2.5 2.5 0 0 1 7.5 24.25Z"
+          />
+          <path
+            class="boot-line-2"
+            fill="var(--boot-mark-bg)"
+            d="M13.5 32.25H30.5A2.25 2.25 0 0 1 30.5 36.75H13.5A2.25 2.25 0 0 1 13.5 32.25Z"
+          />
+        </svg>
+      </div>
+      <div class="boot-wordmark">Today</div>
+      <div class="boot-bar"></div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

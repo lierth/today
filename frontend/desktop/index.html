@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN" data-style="slate">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Today</title>
+    <script>
+      (function () {
+        try {
+          var rawMode = localStorage.getItem('today-theme') || 'system';
+          var legacyStyle = localStorage.getItem('today-ui-style') || '';
+          var sysDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var dark;
+          if (rawMode === 'dark') {
+            dark = true;
+          } else if (rawMode === 'light') {
+            dark = false;
+          } else if (rawMode === 'fixed') {
+            dark = legacyStyle === 'obsidian' || legacyStyle === 'graphite';
+          } else {
+            dark = Boolean(sysDark);
+          }
+          var root = document.documentElement;
+          root.dataset.style = dark ? 'graphite' : 'slate';
+          root.dataset.theme = dark ? 'dark' : 'light';
+          root.classList.toggle('dark', dark);
+          root.style.colorScheme = dark ? 'dark' : 'light';
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

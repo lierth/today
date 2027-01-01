@@ -1,0 +1,324 @@
+/*
+ * Today Dual-Theme Semantic Palette & Material Tokens
+ * - Slate (Light / Default)
+ * - Graphite (Dark)
+ */
+
+:root,
+:root[data-theme='light'],
+:root[data-style='slate'],
+[data-ripple-underlay][data-theme='light'],
+[data-ripple-underlay][data-style='slate'],
+[data-ripple-underlay]:not([data-theme='dark']) {
+  color-scheme: light;
+
+  /* Typography & rhythm */
+  --font-ui:
+    -apple-system, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', sans-serif;
+  --size-label: 11px;
+  --size-meta: 11.5px;
+  --size-control: 12.5px;
+  --size-body: 13.5px;
+  --size-heading: 22px;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
+  --radius-control: 8px;
+  --radius-option: 6px;
+  --radius-surface: 12px;
+  --radius-floating: 11px;
+  --radius-dialog: 14px;
+
+  /* Slate (Light) */
+  --bg: #e7e9ee;
+  --surface: #f7f8fa;
+  --surface-2: #eef0f4;
+  --sidebar: #dde2eb;
+  --card: var(--surface);
+  --card-2: var(--surface-2);
+  --pill: #dce0e8;
+  --pill-hover: #d0d5e0;
+  --line: #c5cbd8;
+  --line-2: #d8dde8;
+  --line-strong: #adb5c6;
+  --fg: #14161c;
+  --fg-2: #3b404e;
+  --ctl-fg: var(--fg-2);
+  --muted: #52596b;
+  --faint: #7d8597;
+  --accent: #3250d2;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(50, 80, 210, 0.12);
+  --accent-line: rgba(50, 80, 210, 0.30);
+  --sel: var(--accent-soft);
+  --ink: var(--fg);
+  --ink-fg: #f7f8fa;
+
+  /* Status */
+  --ok: #1b8a5a;
+  --warn: #b4690e;
+  --err: #c93b3b;
+  --success: var(--ok);
+  --success-soft: rgba(27, 138, 90, 0.1);
+  --warning: var(--warn);
+  --warning-soft: rgba(180, 105, 14, 0.1);
+  --error: var(--err);
+  --error-soft: rgba(201, 59, 59, 0.1);
+
+  /* Quadrants (Q1 err, Q2 accent, Q3 warn, Q4 muted) */
+  --q1: var(--err);
+  --q1-soft: var(--error-soft);
+  --q2: var(--accent);
+  --q2-soft: var(--accent-soft);
+  --q3: var(--warn);
+  --q3-soft: var(--warning-soft);
+  --q4: #4a6b62;
+  --q4-soft: rgba(74, 107, 98, 0.11);
+
+  /* Toggle & Segmented Controls */
+  --toggle-knob: #f7f8fa;
+  --toggle-knob-on: #ffffff;
+  --thumb: #f7f8fa;
+  --shadow-thumb: 0 1px 2px rgba(20, 22, 28, 0.14), 0 0 0 1px rgba(20, 22, 28, 0.08);
+
+  /* Elevation (restrained: flat 1px cards, soft shadows on floating layers only) */
+  --shadow-hairline: 0 0 0 1px var(--line);
+  --shadow-knob: 0 1px 2px rgba(24, 24, 28, 0.18);
+  --shadow-button: none;
+  --shadow-card: 0 1px 2px rgba(20, 22, 28, 0.04);
+  --shadow-popover:
+    0 10px 28px rgba(24, 24, 28, 0.11), 0 2px 6px rgba(24, 24, 28, 0.05), 0 0 0 1px var(--line);
+  --shadow-dialog:
+    0 20px 50px rgba(24, 24, 28, 0.15), 0 2px 8px rgba(24, 24, 28, 0.06), 0 0 0 1px var(--line);
+  --overlay: rgba(24, 24, 28, 0.32);
+  --popover-bg: #f7f8fa;
+  --popover-blur: blur(16px);
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --dur-fast: 180ms;
+  --dur-base: 300ms;
+  --dur-page: 340ms;
+  --dur-ripple: 1050ms;
+  --dur-color: 220ms;
+  --dur-seg: 300ms;
+  --dur-pop: 320ms;
+}
+
+/* =====================================================================
+   Graphite (Dark — zero-glare deep graphite)
+   ===================================================================== */
+:root[data-theme='dark'],
+:root[data-style='graphite'],
+[data-ripple-underlay][data-theme='dark'],
+[data-ripple-underlay][data-style='graphite'] {
+  color-scheme: dark;
+
+  --bg: #101217;
+  --surface: #181c24;
+  --surface-2: #202530;
+  --sidebar: #14171e;
+  --card: var(--surface);
+  --card-2: var(--surface-2);
+  --pill: #232630;
+  --pill-hover: #2b2f3c;
+  --line: #2a2f3d;
+  --line-2: #212633;
+  --line-strong: #3a4154;
+  --fg: #eceef4;
+  --fg-2: #aeb3c2;
+  --ctl-fg: var(--fg-2);
+  --muted: #8e96ac;
+  --faint: #636b80;
+  --accent: #7da8ff;
+  --accent-fg: #0e1320;
+  --accent-soft: rgba(125, 170, 255, 0.14);
+  --accent-line: rgba(125, 170, 255, 0.32);
+  --sel: var(--accent-soft);
+  --ink: var(--fg);
+  --ink-fg: #111216;
+
+  /* Status */
+  --ok: #68d391;
+  --warn: #eab354;
+  --err: #f07b7b;
+  --success: var(--ok);
+  --success-soft: rgba(104, 211, 145, 0.14);
+  --warning: var(--warn);
+  --warning-soft: rgba(234, 179, 84, 0.14);
+  --error: var(--err);
+  --error-soft: rgba(240, 123, 123, 0.14);
+
+  /* Quadrants */
+  --q1: var(--err);
+  --q1-soft: var(--error-soft);
+  --q2: var(--accent);
+  --q2-soft: var(--accent-soft);
+  --q3: var(--warn);
+  --q3-soft: var(--warning-soft);
+  --q4: #7ea89c;
+  --q4-soft: rgba(126, 168, 156, 0.14);
+
+  /* Toggle & Segmented Controls */
+  --toggle-knob: #eceef4;
+  --toggle-knob-on: #111216;
+  --thumb: #272b36;
+  --shadow-thumb: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.32);
+
+  /* Elevation */
+  --shadow-knob: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-button: none;
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 2px 6px rgba(0, 0, 0, 0.24);
+  --shadow-popover: 0 16px 38px rgba(0, 0, 0, 0.58), 0 0 0 1px var(--line-strong);
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.68), 0 0 0 1px var(--line-strong);
+  --overlay: rgba(6, 7, 10, 0.68);
+  --popover-bg: #1d2028;
+}
+
+/* =====================================================================
+   View Transitions theme ripple & unified custom range slider
+   ===================================================================== */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 9999;
+}
+html.theme-rippling,
+html.theme-rippling *:not([data-keep-transition]) {
+  transition: none !important;
+}
+
+.ui-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+.ui-range:focus {
+  outline: none;
+}
+.ui-range:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px var(--accent-line),
+    0 1px 4px rgba(0, 0, 0, 0.24);
+}
+.ui-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+.ui-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 999px;
+  border: 1.5px solid var(--surface);
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.ui-range:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+.ui-range:active::-webkit-slider-thumb {
+  transform: scale(1.22);
+  box-shadow:
+    0 0 0 4px var(--accent-line),
+    0 1px 4px rgba(0, 0, 0, 0.28);
+}
+.ui-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+.ui-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.ui-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--surface);
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.ui-range:hover::-moz-range-thumb {
+  transform: scale(1.12);
+}
+.ui-range:active::-moz-range-thumb {
+  transform: scale(1.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0.01s;
+    --dur-base: 0.01s;
+    --dur-page: 0.01s;
+    --dur-ripple: 0.01s;
+    --dur-color: 0.01s;
+    --dur-seg: 0.01s;
+    --dur-pop: 0.01s;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --radius-surface: 14px;
+  }
+}
+
+/* =====================================================================
+   Shared theme-adaptive shimmer skeleton (Web & Desktop)
+   ===================================================================== */
+.ui-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 7px;
+  background-color: color-mix(in srgb, var(--fg) 7.5%, transparent);
+}
+.ui-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--fg) 8%, transparent) 50%,
+    transparent 100%
+  );
+  animation: skeleton-shimmer 1.6s linear infinite;
+}
+@keyframes skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton::after {
+    animation: none;
+    display: none;
+  }
+}

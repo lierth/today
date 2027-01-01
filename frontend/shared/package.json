@@ -1,0 +1,22 @@
+{
+  "name": "@today/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./brand": "./src/brand.ts",
+    "./ripple": "./src/ripple.ts",
+    "./styles": "./src/styles.ts",
+    "./tokens.css": "./src/tokens.css",
+    "./i18n": "./src/i18n/index.ts"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "lint": "echo shared: no lint",
+    "test": "echo shared: no tests"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2"
+  }
+}

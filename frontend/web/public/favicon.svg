@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="44" height="44" role="img" aria-label="Today">
+  <title>Today</title>
+  <style>
+    .mark { fill: #14161c; }
+    @media (prefers-color-scheme: dark) {
+      .mark { fill: #f2f4fa; }
+    }
+  </style>
+  <path class="mark" fill-rule="evenodd" clip-rule="evenodd" d="M8.5 20.75A13.5 13.5 0 0 1 35.5 20.75Z M7.5 24.25H36.5A2.5 2.5 0 0 1 36.5 29.25H7.5A2.5 2.5 0 0 1 7.5 24.25Z M13.5 32.25H30.5A2.25 2.25 0 0 1 30.5 36.75H13.5A2.25 2.25 0 0 1 13.5 32.25Z"/>
+</svg>
