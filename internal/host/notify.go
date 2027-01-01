@@ -11,6 +11,7 @@ import (
 	"today/internal/config"
 	"today/internal/i18n"
 	"today/internal/server"
+	"today/internal/store"
 
 	"github.com/egoist/mygo"
 )
@@ -258,6 +259,65 @@ func (h *Host) checkDeviceNotifications(devices []server.HostDevice) {
 		if !active[id] {
 			delete(h.deviceAlertState, id)
 		}
+	}
+	h.mu.Unlock()
+
+	for _, a := range alerts {
+		_ = h.sendNativeNotification(a.id, a.title, a.body, a.targetPath)
+	}
+}
+
+func (h *Host) checkSubscriptionNotifications(todayKey string, subs []store.Subscription) {
+	if todayKey == "" || !h.nativeNotifyAllowed("reminder") {
+		return
+	}
+	lang := h.lang()
+	var alerts []pendingNotification
+
+	h.mu.Lock()
+	if h.notifiedSubs == nil {
+		h.notifiedSubs = make(map[string]string)
+	}
+	for k, day := range h.notifiedSubs {
+		if day != todayKey {
+			delete(h.notifiedSubs, k)
+		}
+	}
+	for _, sub := range subs {
+		if sub.Status != store.SubStatusActive || sub.RemindDaysBefore < 0 {
+			continue
+		}
+		if sub.DaysDelta < 0 || sub.DaysDelta > sub.RemindDaysBefore {
+			continue
+		}
+		dedupKey := sub.ID + ":" + todayKey
+		if _, seen := h.notifiedSubs[dedupKey]; seen {
+			continue
+		}
+		h.notifiedSubs[dedupKey] = todayKey
+		amt := store.FormatSubscriptionAmount(sub.AmountCents, sub.Currency)
+		var title, body string
+		if lang == i18n.LangEN {
+			title = "Subscription Renewal"
+			if sub.DaysDelta == 0 {
+				body = fmt.Sprintf("%s renews today · %s", sub.Name, amt)
+			} else {
+				body = fmt.Sprintf("%s renews in %dd · %s", sub.Name, sub.DaysDelta, amt)
+			}
+		} else {
+			title = "订阅续费提醒"
+			if sub.DaysDelta == 0 {
+				body = fmt.Sprintf("%s 今天续费 · %s", sub.Name, amt)
+			} else {
+				body = fmt.Sprintf("%s %d 天后续费 · %s", sub.Name, sub.DaysDelta, amt)
+			}
+		}
+		alerts = append(alerts, pendingNotification{
+			id:         "today-sub-" + sub.ID + "-" + todayKey,
+			title:      title,
+			body:       body,
+			targetPath: "/subscriptions",
+		})
 	}
 	h.mu.Unlock()
 

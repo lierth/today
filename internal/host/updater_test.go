@@ -388,3 +388,46 @@ func TestFetchReleaseInfoFallsBackOnGitHubRateLimit(t *testing.T) {
 		t.Fatalf("direct web latest: %+v %v", direct, err)
 	}
 }
+
+func TestUpdaterRemoteModeNilServer(t *testing.T) {
+	prevRepo := ReleaseRepo
+	ReleaseRepo = "lierth/today"
+	t.Cleanup(func() { ReleaseRepo = prevRepo })
+
+	h := &Host{}
+	h.ensureUpdateFeed()
+	wantFeed := "https://api.github.com/repos/lierth/today/releases/latest"
+	if got := h.setting("update_feed"); got != wantFeed {
+		t.Fatalf("update_feed = %q, want %q", got, wantFeed)
+	}
+
+	if c := h.outboundAPIClient(); c == nil || c.Timeout != 30*time.Second {
+		t.Fatalf("outboundAPIClient() = %+v, want 30s client", c)
+	}
+	if c := h.outboundClient(); c == nil || c.Timeout != 10*time.Minute {
+		t.Fatalf("outboundClient() = %+v, want 10m client", c)
+	}
+
+	fw := filepath.Join(t.TempDir(), "today-rlcd-1.0.0.bin")
+	if err := os.WriteFile(fw, []byte("fw"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Remote mode has no local server OTA slot and must no-op without panicking.
+	h.stageFirmware(fw, "1.0.0")
+	h.recordCheckResult("已是最新版本")
+	if got := h.updater.LastResult; got != "已是最新版本" {
+		t.Fatalf("LastResult = %q, want 已是最新版本", got)
+	}
+
+	// Remote settings refresh without update_feed must keep the default feed
+	// instead of wiping it and failing update checks.
+	h.dataDir = t.TempDir()
+	refreshed := h.mergeClientPrefs(map[string]string{"theme": "dark"})
+	if got := refreshed["update_feed"]; got != wantFeed {
+		t.Fatalf("mergeClientPrefs update_feed = %q, want %q", got, wantFeed)
+	}
+	h.setSettings(map[string]string{"theme": "dark"})
+	if got := h.effectiveUpdateFeed(); got != wantFeed {
+		t.Fatalf("effectiveUpdateFeed() with empty settings = %q, want %q", got, wantFeed)
+	}
+}

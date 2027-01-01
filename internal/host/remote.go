@@ -69,6 +69,7 @@ func isCacheableRemoteGET(method, rawPath string) bool {
 		"/api/v2/devices",
 		"/api/v2/habits",
 		"/api/v2/days",
+		"/api/v2/subscriptions",
 		"/api/v2/counts":
 		return true
 	}
@@ -386,6 +387,18 @@ type remoteHabitsResp struct {
 type remoteDaysResp struct {
 	Today  string           `json:"today"`
 	Events []store.DayEvent `json:"events"`
+}
+
+type remoteSubscriptionsResp struct {
+	Today         string                     `json:"today"`
+	Subscriptions []store.Subscription       `json:"subscriptions"`
+	Summary       store.SubscriptionsSummary `json:"summary"`
+}
+
+func (c *remoteClient) Subscriptions(ctx context.Context) (remoteSubscriptionsResp, error) {
+	var out remoteSubscriptionsResp
+	err := c.do(ctx, http.MethodGet, "/api/v2/subscriptions", nil, &out, true)
+	return out, err
 }
 
 type remoteBootstrapResp struct {

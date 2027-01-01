@@ -342,7 +342,7 @@ func (h *Host) beginUpdate() {
 		return
 	}
 	go func() {
-		feed := h.setting("update_feed")
+		feed := h.effectiveUpdateFeed()
 		if feed == "" {
 			const reason = "还没有配置更新源"
 			h.recordCheckResult(reason)
@@ -351,7 +351,7 @@ func (h *Host) beginUpdate() {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		data, err := fetchReleaseInfo(ctx, h.srv.OutboundAPIClient(), feed)
+		data, err := fetchReleaseInfo(ctx, h.outboundAPIClient(), feed)
 		if err != nil {
 			if h.log != nil {
 				h.log.Printf("host: update check (%s): %v", feed, err)
@@ -602,14 +602,14 @@ func (h *Host) downloadUpdate() {
 				base = base[:i]
 			}
 		}
-		sums, err := release.FetchSignedSums(ctx, h.srv.OutboundClient(), base, pub)
+		sums, err := release.FetchSignedSums(ctx, h.outboundClient(), base, pub)
 		if err != nil {
 			fail(err)
 			return
 		}
 		asset := filepath.Join(dir, up.Asset)
 		lastAt := time.Now()
-		_, err = release.Download(ctx, h.srv.OutboundClient(), up.AssetURL, asset, func(written, total int64) {
+		_, err = release.Download(ctx, h.outboundClient(), up.AssetURL, asset, func(written, total int64) {
 			if total <= 0 || time.Since(lastAt) < 300*time.Millisecond {
 				return
 			}
@@ -633,7 +633,7 @@ func (h *Host) downloadUpdate() {
 		// page uses, without being pushed to a board.
 		if up.FirmwareURL != "" {
 			fwPath := filepath.Join(dir, up.FirmwareName())
-			if _, err := release.Download(ctx, h.srv.OutboundClient(), up.FirmwareURL, fwPath, nil); err == nil {
+			if _, err := release.Download(ctx, h.outboundClient(), up.FirmwareURL, fwPath, nil); err == nil {
 				if err := release.VerifyArchive(fwPath, sums); err != nil {
 					verifyFailed(err)
 					return
@@ -693,14 +693,35 @@ func (h *Host) downloadUpdate() {
 // release carries none.
 func (u updater) FirmwareName() string { return u.Firmware }
 
+// outboundAPIClient returns the local server's proxy-aware API client when
+// available, or a plain timeout-bounded client in remote mode.
+func (h *Host) outboundAPIClient() *http.Client {
+	if h != nil && h.srv != nil {
+		return h.srv.OutboundAPIClient()
+	}
+	return &http.Client{Timeout: 30 * time.Second}
+}
+
+// outboundClient returns the local server's proxy-aware download client when
+// available, or a plain timeout-bounded client in remote mode.
+func (h *Host) outboundClient() *http.Client {
+	if h != nil && h.srv != nil {
+		return h.srv.OutboundClient()
+	}
+	return &http.Client{Timeout: 10 * time.Minute}
+}
+
 // stageFirmware copies a verified firmware image into the server's OTA slot.
 func (h *Host) stageFirmware(path, version string) {
+	if h == nil || h.srv == nil {
+		return
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return
 	}
 	defer f.Close()
-	if err := h.srv.StageFirmware(io.Reader(f), version); err != nil {
+	if err := h.srv.StageFirmware(io.Reader(f), version); err != nil && h.log != nil {
 		h.log.Printf("host: stage firmware %s: %v", version, err)
 	}
 }
@@ -897,6 +918,15 @@ func defaultUpdateFeed() string {
 	return "https://api.github.com/repos/" + ReleaseRepo + "/releases/latest"
 }
 
+// effectiveUpdateFeed returns the configured update feed, falling back to the
+// build's default repository feed when no custom feed is set.
+func (h *Host) effectiveUpdateFeed() string {
+	if feed := strings.TrimSpace(h.setting("update_feed")); feed != "" {
+		return feed
+	}
+	return defaultUpdateFeed()
+}
+
 // ensureUpdateFeed fills the setting once, on the first launch of a build that
 // knows its repository. It never overwrites a value the person set.
 func (h *Host) ensureUpdateFeed() {
@@ -904,10 +934,23 @@ func (h *Host) ensureUpdateFeed() {
 	if feed != "" {
 		return
 	}
-	if def := defaultUpdateFeed(); def != "" {
-		if _, err := h.srv.UpdateSettings(context.Background(), map[string]string{"update_feed": def}); err != nil {
-			h.log.Printf("host: default update feed: %v", err)
+	def := defaultUpdateFeed()
+	if def == "" {
+		return
+	}
+	if h.srv == nil {
+		// Remote mode has no local server store; keep the default feed in memory
+		// so the Mac app can still check for updates without crashing.
+		h.mu.Lock()
+		if h.settings == nil {
+			h.settings = map[string]string{}
 		}
+		h.settings["update_feed"] = def
+		h.mu.Unlock()
+		return
+	}
+	if _, err := h.srv.UpdateSettings(context.Background(), map[string]string{"update_feed": def}); err != nil && h.log != nil {
+		h.log.Printf("host: default update feed: %v", err)
 	}
 }
 
@@ -921,7 +964,7 @@ func (h *Host) maybeInstallOnQuit() {
 	if state != release.StateReady {
 		return
 	}
-	if err := h.installUpdate(); err != nil {
+	if err := h.installUpdate(); err != nil && h.log != nil {
 		h.log.Printf("host: install on quit: %v", err)
 	}
 }
@@ -930,7 +973,7 @@ func (h *Host) maybeInstallOnQuit() {
 // a leftover Today.app.old once this version has been running long enough to
 // prove it starts. Called from ready().
 func (h *Host) signalStarted() {
-	if err := release.WriteStartedMarker(); err != nil {
+	if err := release.WriteStartedMarker(); err != nil && h.log != nil {
 		h.log.Printf("host: startup marker: %v", err)
 	}
 	h.maybeCleanOldBundle()
@@ -943,7 +986,7 @@ func (h *Host) maybeCleanOldBundle() {
 	if app == "" {
 		return
 	}
-	if err := release.CleanupOldBundle(app, 30*time.Second); err != nil {
+	if err := release.CleanupOldBundle(app, 30*time.Second); err != nil && h.log != nil {
 		h.log.Printf("host: remove old bundle: %v", err)
 	}
 }
@@ -998,7 +1041,7 @@ func autoCheckDelay(last time.Time, failed bool, now time.Time) time.Duration {
 // autoCheck runs a scheduled check only when automatic checks are on, the
 // feed is configured, the interval has elapsed, and no update is in progress.
 func (h *Host) autoCheck() {
-	if h.setting("update_feed") == "" || h.setting("update_auto_check") == "false" {
+	if h.effectiveUpdateFeed() == "" || h.setting("update_auto_check") == "false" {
 		return
 	}
 	h.mu.Lock()

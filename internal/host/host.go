@@ -262,6 +262,7 @@ type Host struct {
 	nativeThemeTimer *time.Timer
 
 	notifiedReminders    map[string]time.Time
+	notifiedSubs         map[string]string
 	lastOverdueNotifyDay string
 	deviceAlertState     map[string]deviceAlertSnapshot
 	notifyDenied         bool
@@ -747,6 +748,13 @@ func (h *Host) refresh() {
 			h.checkDueReminders(time.Now(), rems)
 			h.checkOverdueNotification(today.Day.Key, len(today.Carried))
 		}
+		if subResp, err := h.remote.Subscriptions(ctx); err == nil {
+			todayKey := subResp.Today
+			if todayKey == "" {
+				todayKey = time.Now().Format("2006-01-02")
+			}
+			h.checkSubscriptionNotifications(todayKey, subResp.Subscriptions)
+		}
 		if h.tray != nil {
 			title, icon := h.trayVisual()
 			h.tray.SetTitle(title)
@@ -780,6 +788,12 @@ func (h *Host) refresh() {
 			})
 		}
 		h.checkDueReminders(time.Now(), rems)
+	}
+	if h.nativeNotifyAllowed("reminder") {
+		todayKey := time.Now().Format("2006-01-02")
+		if subs, _, err := h.srv.Service().ListSubscriptions(ctx, todayKey); err == nil {
+			h.checkSubscriptionNotifications(todayKey, subs)
+		}
 	}
 	if h.nativeNotifyAllowed("overdue") {
 		todayKey := time.Now().Format("2006-01-02")
@@ -1063,8 +1077,8 @@ func (h *Host) createPanel() {
 		Placement:    mygo.PlacementBottom,
 		Gap:          6,
 		Width:        376,
-		MinWidth:     340,
-		MaxWidth:     420,
+		MinWidth:     376,
+		MaxWidth:     376,
 		FitContent:   true,
 		Focusable:    true,
 		Shadow:       true,
@@ -1158,7 +1172,7 @@ func (h *Host) checkUpdate() {
 	h.mu.Unlock()
 	h.refreshMenu()
 
-	feed := h.setting("update_feed")
+	feed := h.effectiveUpdateFeed()
 	if feed == "" {
 		h.finishUpdate("", "")
 		h.notify("Today 更新", "还没有配置更新源，先在设置里填写。")

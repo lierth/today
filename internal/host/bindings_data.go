@@ -353,12 +353,16 @@ func (h *Host) mergeClientPrefs(dst map[string]string) map[string]string {
 		dst = map[string]string{}
 	}
 	cfg, err := config.Load(h.configDir())
-	if err != nil || len(cfg.ClientPrefs) == 0 {
-		return dst
+	if err == nil && len(cfg.ClientPrefs) > 0 {
+		for k, v := range cfg.ClientPrefs {
+			if isMacClientSetting(k) {
+				dst[k] = v
+			}
+		}
 	}
-	for k, v := range cfg.ClientPrefs {
-		if isMacClientSetting(k) {
-			dst[k] = v
+	if strings.TrimSpace(dst["update_feed"]) == "" {
+		if def := defaultUpdateFeed(); def != "" {
+			dst["update_feed"] = def
 		}
 	}
 	return dst
