@@ -14,7 +14,7 @@ Today v1.0.0 ships a Web Workbench (with PWA), a Mac menu bar app, and an ESP32-
 go run ./cmd/todayd passwd --db "$HOME/.today/today.db"
 ```
 
-- **Roles**: Admins manage users, invite codes, shared weather keys, server backups, and diagnostic logs. Members have isolated tasks, habits, days, trash, and personal JSON export.
+- **Roles**: Admins manage users, invite codes, shared weather keys, server backups, and diagnostic logs. Members have isolated tasks, habits, milestones, trash, and personal JSON export.
 
 ## Web Settings & Display
 
@@ -40,10 +40,10 @@ The Mac desktop app is streamlined to 4 host-only settings tabs (**General** / *
 
 - **Mobile gestures**: Swipe right to complete, swipe left to defer/delete, long-press 450ms or tap `…` for the quick action sheet.
 
-## Habits, Live Timers & Days
+## Habits, Live Timers & Milestones
 
-- **Habits**: Count-based and positive-timer subprojects with one-tap check-in on Today and habit chips in the Mac menu bar popover. Active timers appear in the Mac menu bar and popover; clicking **Finish** commits the elapsed duration automatically.
-- **Days & Bucket List**: Countdowns, anniversaries (weekly/monthly/yearly repeat), and undated wishes. Pinned items and countdowns within 7 days appear on Today, Calendar, and the Mac popover.
+- **Habits**: Count-based and timed subprojects with one-tap check-in on Today and habit chips in the Mac menu bar popover. Active timers appear in the Mac menu bar and popover; clicking **Finish** commits the elapsed duration automatically.
+- **Milestones**: Countdowns and elapsed-day trackers (weekly/monthly/yearly repeat). Pinned items and countdowns within 7 days appear on Today, Calendar, and the Mac popover.
 
 ## Backups & Logs
 
