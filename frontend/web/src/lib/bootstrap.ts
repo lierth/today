@@ -8,6 +8,7 @@ export type BootstrapKey =
   | 'tags'
   | 'habits'
   | 'days'
+  | 'subscriptions'
   | 'devices'
   | 'settings'
   | 'account'
@@ -20,6 +21,7 @@ const BOOTSTRAP_KEYS: BootstrapKey[] = [
   'tags',
   'habits',
   'days',
+  'subscriptions',
   'devices',
   'settings',
   'account',
@@ -36,6 +38,9 @@ function hydrateBootstrap(client: QueryClient, payload: WebBootstrapPayload) {
   client.setQueryData(['tags'], payload.tags);
   client.setQueryData(['habits'], payload.habits);
   client.setQueryData(['days'], payload.days);
+  if (payload.subscriptions) {
+    client.setQueryData(['subscriptions'], payload.subscriptions);
+  }
   client.setQueryData(['devices'], payload.devices);
   client.setQueryData(['settings'], payload.settings);
   client.setQueryData(['account'], payload.account);

@@ -10,6 +10,37 @@ const PENDING_KEY = '/__today_pending_nav__';
 const NAV_TTL_MS = 15_000;
 
 let lastConsumedTs = 0;
+let latestDetectedBuild: string | null = null;
+const serverBuildListeners = new Set<(buildId: string) => void>();
+
+/**
+ * Records a newer server build ID from any API response header or /api/version
+ * and synchronously notifies all subscribers.
+ */
+export function reportServerBuild(rawBuildId: string | null | undefined): boolean {
+  if (!CLIENT_BUILD_ID || CLIENT_BUILD_ID === 'dev') return false;
+  const serverId = typeof rawBuildId === 'string' ? rawBuildId.trim() : '';
+  if (!serverId || serverId === 'dev' || serverId === CLIENT_BUILD_ID) return false;
+  latestDetectedBuild = serverId;
+  for (const listener of serverBuildListeners) {
+    listener(serverId);
+  }
+  return true;
+}
+
+/**
+ * Subscribes to detected newer server builds. Invokes immediately if one has
+ * already been reported, and returns an unsubscribe callback.
+ */
+export function subscribeServerBuild(listener: (buildId: string) => void): () => void {
+  serverBuildListeners.add(listener);
+  if (latestDetectedBuild) {
+    listener(latestDetectedBuild);
+  }
+  return () => {
+    serverBuildListeners.delete(listener);
+  };
+}
 
 /**
  * Rejects backslashes and control characters; only allows same-origin http/https.
@@ -399,7 +430,7 @@ export async function checkServerVersion(): Promise<string | null> {
   try {
     const res = await api.version();
     const serverId = typeof res?.build_id === 'string' ? res.build_id.trim() : '';
-    if (serverId && serverId !== 'dev' && serverId !== CLIENT_BUILD_ID) {
+    if (reportServerBuild(serverId)) {
       return serverId;
     }
   } catch {
@@ -460,8 +491,16 @@ export function installIosStandaloneEdgeGuard(): () => void {
     if (window.history.length <= 1) return;
     if (e.touches.length !== 1) return;
     const touch = e.touches[0];
-    if (!touch || touch.clientX > 36) return;
+    if (!touch || touch.clientX > 20) return;
     if (isInsideHorizontalScroller(e.target)) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (
+      target?.closest(
+        'button, a, input, textarea, select, label, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="combobox"]',
+      )
+    ) {
+      return;
+    }
     e.preventDefault();
   };
   document.addEventListener('touchstart', onTouchStart, { passive: false });

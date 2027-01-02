@@ -5,6 +5,7 @@ import { api, formatUserError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Select, SelectContent, SelectTrigger, SelectValue, SelectItem } from './ui/select';
 import { Button } from './ui/button';
+import { InlineAlert } from './ui/inline-alert';
 import {
   Dialog,
   DialogContent,
@@ -71,7 +72,9 @@ export function CategoryPicker({
           <Plus className="size-4" />
         </Button>
       </div>
-      {categories.error && <p role="alert">{formatUserError(categories.error)}</p>}
+      {categories.error && (
+        <InlineAlert variant="inline">{formatUserError(categories.error)}</InlineAlert>
+      )}
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -98,11 +101,7 @@ export function CategoryPicker({
               onChange={(e) => setName(e.target.value)}
               maxLength={30}
             />
-            {error && (
-              <p role="alert" className="text-[var(--error)]">
-                {error}
-              </p>
-            )}
+            {error && <InlineAlert variant="inline">{error}</InlineAlert>}
             <DialogFooter>
               <Button
                 type="button"

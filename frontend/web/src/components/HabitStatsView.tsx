@@ -8,6 +8,8 @@ import { isoDate } from '@/lib/schedule';
 import { formatMetric, getLucideIcon } from '@/lib/icons';
 import { translate, useI18n } from '@/lib/i18n';
 import { Panel } from './ui/panel';
+import { StatTile } from './ui/stat-tile';
+import { InlineAlert } from './ui/inline-alert';
 import { SegmentedTabs } from './SegmentedTabs';
 import { Button } from './ui/button';
 import { TaskListSkeleton } from './ui/skeleton';
@@ -354,7 +356,7 @@ export function HabitStatsView({
           <span
             className="grid size-7 shrink-0 place-items-center rounded-[8px]"
             style={{
-              backgroundColor: `${habit.color || '#3b5bdb'}20`,
+              backgroundColor: `color-mix(in srgb, ${habit.color || 'var(--accent)'} 14%, transparent)`,
               color: habit.color || 'var(--accent)',
             }}
           >
@@ -476,44 +478,34 @@ export function HabitStatsView({
       {statsQuery.isPending && !stats ? (
         <TaskListSkeleton rows={4} />
       ) : statsQuery.error && !stats ? (
-        <p role="alert" className="text-[13px] text-[var(--error)]">
+        <InlineAlert variant="inline" className="text-[13px]">
           {formatUserError(statsQuery.error)}
-        </p>
+        </InlineAlert>
       ) : stats ? (
         <>
           {/* KPI strip */}
           <Panel className="grid grid-cols-3 divide-x divide-[var(--line-2)] py-3 text-center">
-            <div>
-              <div className="font-mono text-[20px] font-bold tabular-nums text-[var(--fg)]">
-                {stats.days}
-                <span className="ml-0.5 text-[11px] font-normal text-[var(--muted)]">
-                  {t('common.dayUnit')}
-                </span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-[var(--muted)]">{t('habits.statDays')}</div>
-            </div>
-            <div>
-              <div className="font-mono text-[20px] font-bold tabular-nums text-[var(--fg)]">
-                {stats.logs}
-                <span className="ml-0.5 text-[11px] font-normal text-[var(--muted)]">
-                  {t('common.timesUnit')}
-                </span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-[var(--muted)]">{t('habits.statLogs')}</div>
-            </div>
-            <div>
-              <div className="font-mono text-[20px] font-bold tabular-nums text-[var(--fg)]">
-                {stats.avg_interval > 0 ? stats.avg_interval.toFixed(1) : '—'}
-                {stats.avg_interval > 0 && (
-                  <span className="ml-0.5 text-[11px] font-normal text-[var(--muted)]">
-                    {t('habits.daysPerLog')}
-                  </span>
-                )}
-              </div>
-              <div className="mt-0.5 text-[11px] text-[var(--muted)]">
-                {t('habits.statAvgFreq')}
-              </div>
-            </div>
+            <StatTile
+              variant="plain"
+              layout="center"
+              label={t('habits.statDays')}
+              value={stats.days}
+              suffix={t('common.dayUnit')}
+            />
+            <StatTile
+              variant="plain"
+              layout="center"
+              label={t('habits.statLogs')}
+              value={stats.logs}
+              suffix={t('common.timesUnit')}
+            />
+            <StatTile
+              variant="plain"
+              layout="center"
+              label={t('habits.statAvgFreq')}
+              value={stats.avg_interval > 0 ? stats.avg_interval.toFixed(1) : '—'}
+              suffix={stats.avg_interval > 0 ? t('habits.daysPerLog') : undefined}
+            />
           </Panel>
 
           {/* Subproject proportion donut */}

@@ -102,7 +102,8 @@ describe('CommandPalette', () => {
     render(wrap(<CommandPalette />));
 
     await user.keyboard('{Meta>}k{/Meta}');
-    expect(await screen.findByText('习惯打卡')).toBeTruthy();
-    expect(await screen.findByText('日子与心愿')).toBeTruthy();
+    expect(await screen.findByText('日程')).toBeTruthy();
+    expect(await screen.findByText('习惯')).toBeTruthy();
+    expect(await screen.findByText('日子')).toBeTruthy();
   });
 });

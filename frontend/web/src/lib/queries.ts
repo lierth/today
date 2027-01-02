@@ -21,6 +21,7 @@ import type {
   SidebarCounts,
   StatsPayload,
   StatsRange,
+  SubRenewPayload,
   TodayPayload,
   WeatherPayload,
 } from '@today/shared';
@@ -35,6 +36,7 @@ export const keys = {
     ['matrix', includeDone, categoryId] as const,
   calendar: (start: string, end: string) => ['calendar', start, end] as const,
   almanac: (year: number, span: '1y' | '3y' = '1y') => ['almanac', year, span] as const,
+  timeline: (from: string, to: string) => ['timeline', from, to] as const,
   upcoming: ['upcoming'] as const,
   history: ['history'] as const,
   stats: (range: StatsRange, anchor: string) => ['stats', range, anchor] as const,
@@ -48,6 +50,9 @@ export const keys = {
   account: ['account'] as const,
   weather: ['weather'] as const,
   days: ['days'] as const,
+  dayHistory: (id: string) => ['days', 'history', id] as const,
+  subscriptions: ['subscriptions'] as const,
+  subscriptionHistory: (id: string) => ['subscriptions', 'history', id] as const,
   habits: ['habits'] as const,
   habitStats: (id: string, range: string, anchor: string, year: number) =>
     ['habit-stats', id, range, anchor, year] as const,
@@ -99,6 +104,16 @@ export function useAlmanac(year: number, span: '1y' | '3y' = '1y') {
     queryKey: keys.almanac(year, span),
     queryFn: () => api.almanac(year, span),
     staleTime: 60 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useTimeline(from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.timeline(from, to),
+    queryFn: () => api.timeline(from, to),
+    staleTime: 60_000,
+    enabled: Boolean(enabled && from && to),
     placeholderData: keepPreviousData,
   });
 }
@@ -707,32 +722,39 @@ export function useSetItemStatus() {
         updateItemInAllCaches(client, item.id, () => updated);
       }
       if (status === 'cancelled') {
-        toast(translate('queries.abandonedItem', { title: item.title }), {
-          action: {
-            label: translate('common.undo'),
-            onClick: () => {
-              updateItemInAllCaches(client, item.id, (row) => ({
-                ...row,
-                status: item.status,
-              }));
-              void api
-                .setStatus(item.id, item.status)
-                .then((res) => {
-                  if (res?.id) updateItemInAllCaches(client, item.id, () => res);
-                  markOtherViewsStale(client, new Set(['counts']));
-                  void client.invalidateQueries({ queryKey: keys.today });
-                  void client.invalidateQueries({ queryKey: keys.counts });
-                })
-                .catch((err) => {
-                  updateItemInAllCaches(client, item.id, (row) => ({
-                    ...row,
-                    status,
-                  }));
-                  toast.error(formatUserError(err));
-                });
+        const isRecurring = Boolean(item.rrule || item.series_id);
+        toast(
+          translate(
+            isRecurring ? 'queries.skippedOccurrence' : 'queries.abandonedItem',
+            { title: item.title },
+          ),
+          {
+            action: {
+              label: translate('common.undo'),
+              onClick: () => {
+                updateItemInAllCaches(client, item.id, (row) => ({
+                  ...row,
+                  status: item.status,
+                }));
+                void api
+                  .setStatus(item.id, item.status)
+                  .then((res) => {
+                    if (res?.id) updateItemInAllCaches(client, item.id, () => res);
+                    markOtherViewsStale(client, new Set(['counts']));
+                    void client.invalidateQueries({ queryKey: keys.today });
+                    void client.invalidateQueries({ queryKey: keys.counts });
+                  })
+                  .catch((err) => {
+                    updateItemInAllCaches(client, item.id, (row) => ({
+                      ...row,
+                      status,
+                    }));
+                    toast.error(formatUserError(err));
+                  });
+              },
             },
           },
-        });
+        );
       } else if (status === 'open' && item.status === 'cancelled') {
         toast.success(translate('queries.reopenedItem', { title: item.title }));
       }
@@ -995,5 +1017,64 @@ export function useStopFocus() {
       if (context?.prev) client.setQueryData(keys.focus, context.prev);
       toast.error(formatUserError(err));
     },
+  });
+}
+
+export function useSubscriptions() {
+  return useQuery({
+    queryKey: keys.subscriptions,
+    queryFn: () => consumeBootstrapped('subscriptions', () => api.subscriptions()),
+  });
+}
+
+function invalidateSubscriptions(client: ReturnType<typeof useQueryClient>) {
+  notifyMacHostDataChanged();
+  void client.invalidateQueries({ queryKey: keys.subscriptions });
+  void client.invalidateQueries({ queryKey: keys.counts });
+}
+
+export function useCreateSubscription() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof api.createSubscription>[0]) =>
+      api.createSubscription(body),
+    onSuccess: () => invalidateSubscriptions(client),
+  });
+}
+
+export function useUpdateSubscription() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      body,
+    }: {
+      id: string;
+      body: Parameters<typeof api.updateSubscription>[1];
+    }) => api.updateSubscription(id, body),
+    onSuccess: () => invalidateSubscriptions(client),
+  });
+}
+
+export function useRenewSubscription() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: string | { id: string; payload?: SubRenewPayload }) => {
+      if (typeof vars === 'string') return api.renewSubscription(vars);
+      return api.renewSubscription(vars.id, vars.payload);
+    },
+    onSuccess: (_res, vars) => {
+      const id = typeof vars === 'string' ? vars : vars.id;
+      void client.invalidateQueries({ queryKey: keys.subscriptionHistory(id) });
+      invalidateSubscriptions(client);
+    },
+  });
+}
+
+export function useDeleteSubscription() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteSubscription(id),
+    onSuccess: () => invalidateSubscriptions(client),
   });
 }

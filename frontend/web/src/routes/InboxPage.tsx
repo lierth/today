@@ -7,7 +7,7 @@ import { buildQuickCreateFields } from '@/lib/useParsedTitle';
 import { flagsForPriority } from '@/lib/priority';
 import { isoDate, tomorrow } from '@/lib/schedule';
 import { useListKeyboardNav } from '@/lib/useListKeyboardNav';
-import { useIsMobile } from '@/lib/useIsMobile';
+import { useIsMobile, useIsXL } from '@/lib/useIsMobile';
 import { useItemDialog } from '@/lib/itemDialog';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -65,10 +65,7 @@ export default function InboxPage() {
   );
   const todayKey = isoDate(new Date());
   const tomorrowKey = tomorrow(todayKey);
-  const isXL =
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(min-width: 1280px)').matches
-      : false;
+  const isXL = useIsXL();
   const kbdNav = useListKeyboardNav({
     items,
     enabled: !isMobile && !bulkMode,

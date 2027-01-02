@@ -177,6 +177,32 @@ export interface AlmanacPayload {
   next_holiday?: HolidayBreak | null;
 }
 
+export interface TimelineTaskItem {
+  id: string;
+  title: string;
+  done: boolean;
+  due_time?: string;
+  pinned?: boolean;
+}
+
+export interface TimelineTaskDay {
+  date: string;
+  done_count: number;
+  open_count: number;
+  top_title?: string;
+  items: TimelineTaskItem[];
+}
+
+export interface TimelinePayload {
+  today: string;
+  from: string;
+  to: string;
+  earliest_year: number;
+  almanac: AlmanacEvent[];
+  next_holiday?: HolidayBreak | null;
+  task_days: TimelineTaskDay[];
+}
+
 export interface BackupRecord {
   name: string;
   size: number;
@@ -320,6 +346,18 @@ export interface PushSubscribePayload {
 
 export type DayKind = 'countdown' | 'countup' | 'bucket';
 export type DayRepeat = 'none' | 'weekly' | 'monthly' | 'yearly';
+export type DayEventLogKind = 'reset' | 'cycle';
+
+export interface DayEventLog {
+  id: string;
+  event_id: string;
+  kind: DayEventLogKind;
+  started_date?: string;
+  ended_date: string;
+  duration_days: number;
+  note?: string;
+  created_at: string;
+}
 
 export interface DayEvent {
   id: string;
@@ -340,11 +378,90 @@ export interface DayEvent {
   updated_at: string;
   next_date?: string;
   days_delta: number;
+  history_count?: number;
+  best_days?: number;
+  last_duration_days?: number;
+  last_logged_date?: string;
 }
 
 export interface DaysPayload {
   today: string;
   events: DayEvent[];
+}
+
+export type SubCycle = 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'yearly' | 'once';
+export type SubCurrency = 'CNY' | 'USD' | 'HKD' | 'EUR' | 'JPY';
+export type SubStatus = 'active' | 'paused' | 'cancelled';
+export type SubCategory = 'ai' | 'cloud' | 'media' | 'tools' | 'membership' | 'other';
+
+export interface Subscription {
+  id: string;
+  name: string;
+  amount_cents: number;
+  currency: SubCurrency;
+  cycle: SubCycle;
+  next_date: string;
+  effective_date: string;
+  days_delta: number;
+  remind_days_before: number;
+  auto_renew: boolean;
+  status: SubStatus;
+  category: SubCategory;
+  icon?: string;
+  manage_url?: string;
+  notes?: string;
+  reminder_sent_for?: string;
+  amount_cny_cents?: number;
+  monthly_cny_cents?: number;
+  renewal_count?: number;
+  total_spent_cny_cents?: number;
+  last_paid_date?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SubscriptionLog {
+  id: string;
+  subscription_id: string;
+  paid_date: string;
+  amount_cents: number;
+  currency: SubCurrency;
+  amount_cny_cents: number;
+  cycle: SubCycle;
+  period_start?: string;
+  period_end?: string;
+  note?: string;
+  created_at: string;
+}
+
+export interface SubRenewPayload {
+  paid_date?: string;
+  amount_cents?: number;
+  currency?: SubCurrency;
+  cycle?: SubCycle;
+  next_date?: string;
+  note?: string;
+}
+
+export interface SubscriptionsSummary {
+  active_count: number;
+  due_soon_count: number;
+  monthly_cny_cents: number;
+  yearly_cny_cents: number;
+  due_30d_cny_cents: number;
+  due_30d_count: number;
+  next_due?: Subscription | null;
+}
+
+export type SubFXSource = 'er-api' | 'frankfurter' | 'fallback';
+
+export interface SubscriptionsPayload {
+  today: string;
+  subscriptions: Subscription[];
+  summary: SubscriptionsSummary;
+  fx_rates?: Partial<Record<SubCurrency, number>>;
+  fx_updated_at?: string;
+  fx_source?: SubFXSource;
 }
 
 export type SubprojectKind = 'count' | 'timed';
@@ -553,6 +670,7 @@ export interface SidebarCounts {
   today: number;
   inbox: number;
   upcoming: number;
+  subscriptions_due?: number;
   categories: Record<string, number>;
   tags: Record<string, number>;
 }
@@ -564,6 +682,7 @@ export interface BootstrapPayload {
   tags: Tag[];
   habits: HabitsPayload;
   days: DaysPayload;
+  subscriptions?: SubscriptionsPayload;
   devices: { devices: Device[] | null };
   settings: Record<string, unknown>;
   account: AccountPayload;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronLeft,
@@ -24,7 +25,6 @@ import { formatElapsed, formatMetric, getLucideIcon, HABIT_ICONS, SUBPROJECT_COL
 import { useIsMobile } from '@/lib/useIsMobile';
 import { useModalHistory } from '@/lib/useModalHistory';
 import { haptic } from '@/lib/haptics';
-import { burstCheckSpark } from '@/lib/overdrive';
 import { useConfirm } from '@/components/Confirm';
 import { Panel } from '@/components/ui/panel';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -35,16 +35,18 @@ import { HabitCheckinSheet } from '@/components/HabitCheckinSheet';
 import { notifyMacHostDataChanged } from '@/components/PushSettings';
 import { HabitQuickStatsPanel } from '@/components/HabitQuickStatsPanel';
 import { HabitStatsView } from '@/components/HabitStatsView';
+import HistoryPage from './HistoryPage';
 import { WeekProgressRings } from '@/components/ui/charts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { TaskListSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-type HabitsTab = 'projects' | 'timeline';
+type HabitsTab = 'projects' | 'timeline' | 'review';
+const VALID_HABIT_TABS = new Set<HabitsTab>(['projects', 'timeline', 'review']);
 
 interface SubDraft {
   id?: string;
@@ -124,14 +126,35 @@ function useIsLargeDesktop(): boolean {
   return matches;
 }
 
-export function HabitsPage() {
+export function HabitsPage({ initialTab }: { initialTab?: HabitsTab } = {}) {
   const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryTab = searchParams.get('tab') as HabitsTab | null;
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
   const isLargeDesktop = useIsLargeDesktop();
   const confirm = useConfirm();
 
-  const [tab, setTab] = useState<HabitsTab>('projects');
+  const [tab, setTabState] = useState<HabitsTab>(() => {
+    if (queryTab && VALID_HABIT_TABS.has(queryTab)) return queryTab;
+    if (initialTab && VALID_HABIT_TABS.has(initialTab)) return initialTab;
+    return 'projects';
+  });
+  useEffect(() => {
+    if (queryTab && VALID_HABIT_TABS.has(queryTab)) {
+      setTabState(queryTab);
+    } else if (initialTab && VALID_HABIT_TABS.has(initialTab)) {
+      setTabState(initialTab);
+    }
+  }, [queryTab, initialTab]);
+  const setTab = (next: HabitsTab) => {
+    setTabState(next);
+    if (searchParams.has('tab')) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('tab');
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
   const [groupId, setGroupId] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -697,47 +720,24 @@ export function HabitsPage() {
       </div>
     );
 
-    if (isMobile) {
-      return (
-        <Sheet
-          open={editorOpen}
-          onOpenChange={(next) => {
-            if (next) setEditorOpen(true);
-            else dismissEditor();
-          }}
-        >
-          <SheetContent
-            side="bottom"
-            showCloseButton={false}
-            onOpenAutoFocus={(e) => {
-              if (!window.matchMedia?.('(pointer: fine)').matches) e.preventDefault();
-            }}
-            className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden bg-[var(--bg)] p-0"
-          >
-            <SheetHeader className="shrink-0 border-b border-[var(--line-2)] px-4 pt-1 pb-2.5">
-              <SheetTitle className="text-center text-[15px] font-semibold">
-                {form.id ? t('habits.editTitle') : t('habits.createTitle')}
-              </SheetTitle>
-              <SheetDescription className="sr-only">{t('habits.modalDesc')}</SheetDescription>
-            </SheetHeader>
-            {body}
-          </SheetContent>
-        </Sheet>
-      );
-    }
-
     return (
-      <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
-        <DialogContent className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[500px]">
-          <DialogHeader className="shrink-0 border-b border-[var(--line-2)] px-4 py-3">
-            <DialogTitle className="text-[15px]">
-              {form.id ? t('habits.editTitle') : t('habits.createTitle')}
-            </DialogTitle>
-            <DialogDescription className="sr-only">{t('habits.modalDesc')}</DialogDescription>
-          </DialogHeader>
-          {body}
-        </DialogContent>
-      </Dialog>
+      <ResponsiveModal
+        open={editorOpen}
+        onOpenChange={setEditorOpen}
+        onMobileOpenChange={(next) => {
+          if (next) setEditorOpen(true);
+          else dismissEditor();
+        }}
+        title={form.id ? t('habits.editTitle') : t('habits.createTitle')}
+        description={t('habits.modalDesc')}
+        onOpenAutoFocus={(e) => {
+          if (!window.matchMedia?.('(pointer: fine)').matches) e.preventDefault();
+        }}
+        mobileContentClassName="max-h-[min(88dvh,calc(var(--today-vvh,100dvh)-var(--mobile-safe-top)-12px))]"
+        desktopContentClassName="max-h-[min(86dvh,calc(var(--today-vvh,100dvh)-var(--desktop-top-offset)-env(safe-area-inset-bottom)-2rem))] sm:max-w-[500px]"
+      >
+        {body}
+      </ResponsiveModal>
     );
   }
 
@@ -748,7 +748,7 @@ export function HabitsPage() {
         icon={<Flame className="size-5" />}
         actions={
           <>
-            <SegmentedTabs
+            <SegmentedTabs<HabitsTab>
               ariaLabel={t('habits.viewAria')}
               value={tab}
               onChange={setTab}
@@ -756,7 +756,8 @@ export function HabitsPage() {
               className="flex-1 md:flex-initial"
               options={[
                 { value: 'projects', label: t('habits.viewProjects') },
-                { value: 'timeline', label: t('habits.viewTimeline') },
+                { value: 'timeline', label: t('habits.viewStats') },
+                { value: 'review', label: t('habits.viewReview') },
               ]}
             />
             <Button type="button" size="sm" onClick={openCreateHabit} className="shrink-0">
@@ -991,9 +992,9 @@ export function HabitsPage() {
                           className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                         >
                           <span
-                            className="grid size-8 shrink-0 place-items-center rounded-[9px]"
+                            className="entity-icon-well grid size-8 shrink-0 place-items-center"
                             style={{
-                              backgroundColor: `${h.color || '#3b5bdb'}18`,
+                              backgroundColor: `color-mix(in srgb, ${h.color || 'var(--accent)'} 12%, transparent)`,
                               color: h.color || 'var(--accent)',
                             }}
                           >
@@ -1028,9 +1029,8 @@ export function HabitsPage() {
                           </div>
                           <button
                             type="button"
-                            onClick={(e) => {
-                              haptic('success');
-                              burstCheckSpark(e.currentTarget);
+                            onClick={() => {
+                              haptic('light');
                               setCheckinHabit(h);
                             }}
                             className={cn(
@@ -1064,9 +1064,9 @@ export function HabitsPage() {
                           className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
                         >
                         <div
-                          className="grid size-10 shrink-0 place-items-center rounded-[11px]"
+                          className="entity-icon-well grid size-10 shrink-0 place-items-center"
                           style={{
-                            backgroundColor: `${h.color || '#3b5bdb'}18`,
+                            backgroundColor: `color-mix(in srgb, ${h.color || 'var(--accent)'} 12%, transparent)`,
                             color: h.color || 'var(--accent)',
                           }}
                         >
@@ -1104,20 +1104,22 @@ export function HabitsPage() {
                       <button
                         type="button"
                         aria-label={t('habits.quickCheckinAria', { name: h.name })}
-                        onClick={(e) => {
-                          haptic('success');
-                          burstCheckSpark(e.currentTarget);
+                        onClick={() => {
+                          haptic('light');
                           setCheckinHabit(h);
                         }}
                         className={cn(
                           'flex size-13 shrink-0 flex-col items-center justify-center rounded-full border transition-transform active:scale-95',
-                          h.done_today
-                            ? 'border-transparent text-white'
-                            : 'border-[var(--line-strong)] bg-[var(--card-2)] text-[var(--fg)] hover:border-[var(--accent)]',
+                          !h.done_today &&
+                            'border-[var(--line-strong)] bg-[var(--card-2)] text-[var(--fg)] hover:border-[var(--accent)]',
                         )}
                         style={
                           h.done_today
-                            ? { backgroundColor: h.color || 'var(--accent)' }
+                            ? {
+                                backgroundColor: `color-mix(in srgb, ${h.color || 'var(--accent)'} 16%, var(--surface))`,
+                                borderColor: `color-mix(in srgb, ${h.color || 'var(--accent)'} 42%, var(--line))`,
+                                color: h.color || 'var(--accent)',
+                              }
                             : undefined
                         }
                       >
@@ -1191,6 +1193,8 @@ export function HabitsPage() {
             </div>
           )}
         </>
+      ) : tab === 'review' ? (
+        <HistoryPage embedded />
       ) : (
         /* Timeline View */
         <div className="space-y-3">
@@ -1265,9 +1269,9 @@ export function HabitsPage() {
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <span
-                          className="grid size-7 shrink-0 place-items-center rounded-[8px]"
+                          className="entity-icon-well grid size-7 shrink-0 place-items-center"
                           style={{
-                            backgroundColor: `${log.habit_color || '#3b5bdb'}18`,
+                            backgroundColor: `color-mix(in srgb, ${log.habit_color || 'var(--accent)'} 12%, transparent)`,
                             color: log.habit_color || 'var(--accent)',
                           }}
                         >

@@ -86,14 +86,13 @@ function DeltaPill({ value, suffix = '' }: { value: number; suffix?: string }) {
 /**
  * History & Review: pure SVG overview charts paired with the classic completed log.
  */
-export default function HistoryPage() {
+export default function HistoryPage({ embedded = false }: { embedded?: boolean } = {}) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const [tab, setTab] = useState<PageTab>('overview');
   const [range, setRange] = useState<StatsRange>('week');
   const [anchor, setAnchor] = useState(() => isoDate(new Date()));
-  const [lineMode, setLineMode] = useState<TrendGranularity>('day');
-  const [barMode, setBarMode] = useState<TrendGranularity>('day');
+  const [trendMode, setTrendMode] = useState<TrendGranularity>('day');
   const [distMode, setDistMode] = useState<DistDimension>('category');
 
   const statsQuery = useStats(range, anchor);
@@ -105,7 +104,7 @@ export default function HistoryPage() {
 
   const trendLineData = useMemo(() => {
     if (!stats) return [];
-    if (lineMode === 'week') {
+    if (trendMode === 'week') {
       return stats.weekly_trend.map((w) => ({
         label: w.label,
         value: w.done,
@@ -117,11 +116,11 @@ export default function HistoryPage() {
       value: d.done,
       subLabel: `${d.date} · ${d.done}/${d.total}`,
     }));
-  }, [stats, lineMode]);
+  }, [stats, trendMode]);
 
   const rateBarData = useMemo(() => {
     if (!stats) return [];
-    if (barMode === 'week') {
+    if (trendMode === 'week') {
       return stats.weekly_trend.map((w) => ({
         label: w.label,
         rate: w.rate,
@@ -133,7 +132,7 @@ export default function HistoryPage() {
       rate: d.rate,
       subLabel: `${d.date} · ${d.done}/${d.total}`,
     }));
-  }, [stats, barMode]);
+  }, [stats, trendMode]);
 
   const statusSlices = useMemo<DonutSlice[]>(() => {
     if (!stats) return [];
@@ -179,23 +178,57 @@ export default function HistoryPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        title={t('nav.history')}
-        icon={<BarChart3 className="size-5" />}
-        actions={
-          <SegmentedTabs
-            ariaLabel={t('history.viewAria')}
-            value={tab}
-            onChange={setTab}
-            fullWidth
-            className="w-full md:w-auto"
-            options={[
+      {!embedded ? (
+        <PageHeader
+          title={t('nav.history')}
+          icon={<BarChart3 className="size-5" />}
+          actions={
+            <SegmentedTabs
+              ariaLabel={t('history.viewAria')}
+              value={tab}
+              onChange={setTab}
+              fullWidth
+              className="w-full md:w-auto"
+              options={[
+                { value: 'overview', label: t('history.viewOverview') },
+                { value: 'records', label: t('history.viewRecords') },
+              ]}
+            />
+          }
+        />
+      ) : (
+        <div
+          role="tablist"
+          aria-label={t('history.viewAria')}
+          className="flex items-center gap-5 border-b border-[var(--line-2)]"
+        >
+          {(
+            [
               { value: 'overview', label: t('history.viewOverview') },
               { value: 'records', label: t('history.viewRecords') },
-            ]}
-          />
-        }
-      />
+            ] as const
+          ).map((opt) => {
+            const active = tab === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(opt.value)}
+                className={cn(
+                  'relative -mb-px pb-2 text-[13px] font-medium transition-colors',
+                  active
+                    ? 'border-b-2 border-[var(--accent)] font-semibold text-[var(--fg)]'
+                    : 'text-[var(--muted)] hover:text-[var(--fg)]',
+                )}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {tab === 'overview' ? (
         <div className="space-y-4">
@@ -294,15 +327,15 @@ export default function HistoryPage() {
               {/* 1. Overview KPI */}
               <Panel className="flex flex-col justify-between gap-4 p-4">
                 <h2 className="text-[13.5px] font-semibold text-[var(--fg)]">{t('history.periodOverview')}</h2>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1 rounded-[10px] bg-[var(--surface-2)] p-3.5">
+                <div className="grid grid-cols-2 divide-x divide-[var(--line-2)]">
+                  <div className="space-y-1 pr-4">
                     <div className="text-[11.5px] font-medium text-[var(--muted)]">{t('history.doneCount')}</div>
                     <div className="font-mono text-[28px] leading-none font-bold tracking-[-0.03em] text-[var(--fg)] tabular-nums">
                       <AnimatedNumber value={stats.summary.done_in_range} />
                     </div>
                     <DeltaPill value={stats.summary.done_in_range - stats.summary.prev_done_in_range} />
                   </div>
-                  <div className="space-y-1 rounded-[10px] bg-[var(--surface-2)] p-3.5">
+                  <div className="space-y-1 pl-4">
                     <div className="text-[11.5px] font-medium text-[var(--muted)]">{t('history.completionRate')}</div>
                     <div className="font-mono text-[28px] leading-none font-bold tracking-[-0.03em] text-[var(--accent)] tabular-nums">
                       <AnimatedNumber value={Math.round(stats.summary.completion_rate)} suffix="%" />
@@ -328,14 +361,14 @@ export default function HistoryPage() {
                 />
               </Panel>
 
-              {/* 3. Trend Line */}
+              {/* 3. Trend Line (owns shared granularity toggle) */}
               <Panel className="space-y-3 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-[13.5px] font-semibold text-[var(--fg)]">{t('history.trendTitle')}</h2>
                   <SegmentedTabs
                     ariaLabel={t('history.trendGranularityAria')}
-                    value={lineMode}
-                    onChange={setLineMode}
+                    value={trendMode}
+                    onChange={setTrendMode}
                     options={[
                       { value: 'day', label: t('history.granDay') },
                       { value: 'week', label: t('history.granWeek') },
@@ -345,20 +378,9 @@ export default function HistoryPage() {
                 <TrendLineChart data={trendLineData} />
               </Panel>
 
-              {/* 4. Completion Rate Bar */}
+              {/* 4. Completion Rate Bar (shares trendMode granularity) */}
               <Panel className="space-y-3 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[13.5px] font-semibold text-[var(--fg)]">{t('history.rateTrendTitle')}</h2>
-                  <SegmentedTabs
-                    ariaLabel={t('history.rateTrendGranularityAria')}
-                    value={barMode}
-                    onChange={setBarMode}
-                    options={[
-                      { value: 'day', label: t('history.granDay') },
-                      { value: 'week', label: t('history.granWeek') },
-                    ]}
-                  />
-                </div>
+                <h2 className="text-[13.5px] font-semibold text-[var(--fg)]">{t('history.rateTrendTitle')}</h2>
                 <RateBarChart data={rateBarData} />
               </Panel>
 

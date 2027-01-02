@@ -35,7 +35,7 @@ function TooltipContent({
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(
-          'z-50 w-fit origin-(--radix-tooltip-content-transform-origin) animate-in rounded-[7px] bg-foreground px-2.5 py-1 text-[11.5px] font-medium text-balance text-background shadow-md duration-[220ms] ease-[var(--ease-out)] fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-1.5 data-[side=left]:slide-in-from-right-1.5 data-[side=right]:slide-in-from-left-1.5 data-[side=top]:slide-in-from-bottom-1.5 data-[state=closed]:animate-out data-[state=closed]:duration-[150ms] data-[state=closed]:ease-[var(--ease-in)] data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+          'z-[var(--z-overlay)] w-fit origin-(--radix-tooltip-content-transform-origin) animate-in rounded-[7px] bg-foreground px-2.5 py-1 text-[11.5px] font-medium text-balance text-background shadow-[var(--shadow-popover)] duration-[220ms] ease-[var(--ease-out)] fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-1.5 data-[side=left]:slide-in-from-right-1.5 data-[side=right]:slide-in-from-left-1.5 data-[side=top]:slide-in-from-bottom-1.5 data-[state=closed]:animate-out data-[state=closed]:duration-[150ms] data-[state=closed]:ease-[var(--ease-in)] data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
           className,
         )}
         {...props}

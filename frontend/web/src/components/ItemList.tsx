@@ -111,7 +111,7 @@ function SortableRow(props: ItemRowProps) {
               data-drag-handle="1"
               aria-label={useI18n().t('itemList.dragSortItem', { title: props.item.title })}
               className={cn(
-                '-mr-1 grid h-9 w-5 shrink-0 touch-none cursor-grab place-items-center rounded-md',
+                '-mr-1 grid min-h-6 min-w-6 h-9 w-6 shrink-0 touch-none cursor-grab place-items-center rounded-md',
                 'text-[var(--faint)] hover:text-[var(--fg)] active:cursor-grabbing',
                 'opacity-70 group-hover:opacity-100 focus-visible:opacity-100',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]',

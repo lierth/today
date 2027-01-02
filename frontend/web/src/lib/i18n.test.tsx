@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   LANG_STORAGE_KEY,
   dateLocaleTag,
@@ -105,7 +105,7 @@ describe('I18nProvider and runtime switching', () => {
     expect(getCurrentLocale()).toBe('zh');
   });
 
-  it('switches locale, updates document.documentElement.lang, localStorage, and non-React helpers', () => {
+  it('switches locale, updates document.documentElement.lang, localStorage, and non-React helpers', async () => {
     render(
       <I18nProvider initialMode="zh" syncWithServer={false}>
         <Probe />
@@ -117,10 +117,12 @@ describe('I18nProvider and runtime switching', () => {
     expect(formatUserError(new ApiRequestError(404, 'not found'))).toContain('不存在');
 
     fireEvent.click(screen.getByText('toggle'));
+    await waitFor(() => {
+      expect(screen.getByTestId('label').textContent).toBe('Today');
+    });
     expect(screen.getByTestId('mode').textContent).toBe('en');
     expect(screen.getByTestId('locale').textContent).toBe('en');
     expect(screen.getByTestId('intl').textContent).toBe('en-US');
-    expect(screen.getByTestId('label').textContent).toBe('Today');
     expect(screen.getByTestId('count').textContent).toBe('3 items');
     expect(document.documentElement.lang).toBe('en');
     expect(window.localStorage.getItem(LANG_STORAGE_KEY)).toBe('en');

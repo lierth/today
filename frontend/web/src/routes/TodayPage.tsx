@@ -5,6 +5,7 @@ import {
   Check,
   CheckSquare,
   CloudSun,
+  CreditCard,
   Flame,
   RefreshCw,
   ChevronRight,
@@ -27,13 +28,16 @@ import {
   usePatchItem,
   useRefreshLists,
   useReorder,
+  useSubscriptions,
   useToday,
   useUndo,
 } from '@/lib/queries';
+import { formatSubAmount } from '@/lib/subscriptions';
+import { SubscriptionIcon } from '@/lib/subscriptionIcons';
 import { flagsForPriority } from '@/lib/priority';
 import { isoDate, itemClock, tomorrow } from '@/lib/schedule';
 import { useListKeyboardNav } from '@/lib/useListKeyboardNav';
-import { useIsMobile } from '@/lib/useIsMobile';
+import { useIsMobile, useIsXL } from '@/lib/useIsMobile';
 import { haptic } from '@/lib/haptics';
 import { getLucideIcon } from '@/lib/icons';
 import {
@@ -190,9 +194,18 @@ export function TodayPage() {
 
   const daysQuery = useDays();
   const habitsQuery = useHabits(false);
+  const subsQuery = useSubscriptions();
+
+  const dueSubs = useMemo(
+    () =>
+      (subsQuery.data?.subscriptions ?? [])
+        .filter((s) => s.status === 'active' && s.days_delta <= 7)
+        .sort((a, b) => a.days_delta - b.days_delta),
+    [subsQuery.data?.subscriptions],
+  );
 
   const highlightDays = (() => {
-    const list = daysQuery.data?.events ?? [];
+    const list = (daysQuery.data?.events ?? []).filter((e) => e.kind !== 'bucket');
     const seen = new Set<string>();
     const picked: typeof list = [];
     for (const e of list) {
@@ -320,10 +333,7 @@ export function TodayPage() {
     [closedItems],
   );
   const hasOnlineDevice = Boolean(devices.data?.devices?.some((d) => d.online));
-  const isXL =
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(min-width: 1280px)').matches
-      : false;
+  const isXL = useIsXL();
   const kbdNav = useListKeyboardNav({
     items: openItems,
     enabled: !isMobile && !bulkMode,
@@ -441,7 +451,7 @@ export function TodayPage() {
         const mobileWeekday = enDay ? enDay.weekday : data?.day.weekday;
         const mobileLunar = isEn ? '' : data?.day.lunar;
         return (
-        <div className="tile-clock flex items-center justify-between gap-3 rounded-[16px] border px-4 py-3 shadow-[var(--shadow-card)] md:hidden">
+        <div className="tile-clock flex items-center justify-between gap-3 rounded-[var(--radius-surface)] border px-4 py-3 shadow-[var(--shadow-card)] md:hidden">
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
               {isMobile ? (
@@ -517,7 +527,7 @@ export function TodayPage() {
               aria-label={t('common.refresh')}
               onClick={handleManualRefresh}
               disabled={spinningRefresh}
-              className="grid size-9 place-items-center rounded-full text-[var(--muted)] active:bg-[var(--surface-2)]"
+              className="relative grid size-9 place-items-center rounded-full text-[var(--muted)] after:absolute after:-inset-1.5 after:content-[''] active:bg-[var(--surface-2)] md:after:hidden"
             >
               <RefreshCw className={cn('size-4', spinningRefresh && 'spinning')} />
             </button>
@@ -604,7 +614,7 @@ export function TodayPage() {
                 aria-label={t('common.refresh')}
                 onClick={handleManualRefresh}
                 disabled={spinningRefresh}
-                className="relative grid size-7 place-items-center rounded-full after:absolute after:-inset-2 after:content-[''] hover:bg-black/10 md:size-6 md:after:hidden"
+                className="relative grid size-7 place-items-center rounded-full after:absolute after:-inset-2 after:content-[''] hover:bg-[var(--pill-hover)] md:size-6 md:after:hidden"
               >
                 <RefreshCw className={cn('size-3.5', spinningRefresh && 'spinning')} />
               </button>
@@ -680,34 +690,43 @@ export function TodayPage() {
             onClick={() => navigate('/settings#board-theme')}
             className="bento-card tile-rlcd text-left transition-transform active:scale-[0.98]"
           >
-            <div className="w-full font-mono text-[9.5px] leading-snug">
-              <div className="mb-1 flex items-center justify-between border-b border-current/40 pb-0.5 opacity-85">
-                <span>{t('today.einkLabel')}</span>
-                <TodayClock className="tabular-nums" />
-              </div>
-              {openItems.slice(0, 3).map((it) => (
-                <div key={it.id} className="truncate opacity-90">
-                  {'□ '}
-                  {it.title}
-                </div>
-              ))}
-              {openItems.length === 0 && (
-                <div className="opacity-70">
-                  {closedItems.some((it) => it.status === 'done')
-                    ? t('today.einkCleared')
-                    : t('today.einkEmpty')}
-                </div>
-              )}
-            </div>
-            <div className="mt-1.5 flex w-full items-center justify-between text-[10px] font-semibold opacity-75">
-              <span>
-                {primaryDevice
-                  ? primaryDevice.online
-                    ? t('common.online')
-                    : t('common.offline')
-                  : t('common.unbound')}
+            <div className="flex w-full items-center justify-between border-b border-[var(--line)] pb-1 font-mono text-[10px]">
+              <span className="flex min-w-0 items-center gap-1.5 font-semibold text-[var(--fg)]">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'size-1.5 shrink-0 rounded-full',
+                    primaryDevice
+                      ? primaryDevice.online
+                        ? 'bg-[var(--success)]'
+                        : 'bg-[var(--warning)]'
+                      : 'bg-[var(--faint)]',
+                  )}
+                />
+                <span className="truncate">{primaryDevice?.name || t('today.einkLabel')}</span>
               </span>
-              <span>{primaryDevice?.battery_label || t('today.configureScreen')}</span>
+              <TodayClock className="shrink-0 tabular-nums text-[var(--muted)]" />
+            </div>
+            <div className="mt-2 flex w-full items-end justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate text-[12px] font-semibold text-[var(--fg)]">
+                  {primaryDevice
+                    ? primaryDevice.online
+                      ? t('common.online')
+                      : t('common.offline')
+                    : t('common.unbound')}
+                </div>
+                <div className="truncate font-mono text-[10px] text-[var(--muted)]">
+                  {primaryDevice?.theme || primaryDevice?.effective_theme || t('boardTheme.deskSplit')}
+                </div>
+              </div>
+              <div className="shrink-0 text-right font-mono text-[10.5px] font-semibold tabular-nums text-[var(--fg-2)]">
+                {primaryDevice?.battery_label && primaryDevice.battery_label !== '—'
+                  ? primaryDevice.battery_label
+                  : primaryDevice?.climate && primaryDevice.climate !== '—'
+                    ? primaryDevice.climate
+                    : t('today.configureScreen')}
+              </div>
             </div>
           </button>
         </section>
@@ -767,9 +786,7 @@ export function TodayPage() {
                             : dayEv.days_delta > 0
                               ? t('today.daysLeft', { count: dayEv.days_delta })
                               : t('today.daysPassed', { count: Math.abs(dayEv.days_delta) })
-                          : dayEv.kind === 'countup'
-                            ? t('today.daysElapsed', { count: Math.abs(dayEv.days_delta) })
-                            : t('today.bucketList')}
+                          : t('today.daysElapsed', { count: Math.abs(dayEv.days_delta) })}
                       </span>
                     </button>
                   );
@@ -778,6 +795,52 @@ export function TodayPage() {
           </Collapsible>
         </div>
       )}
+
+      {dueSubs.length > 0 && (() => {
+        const nearest = dueSubs[0]!;
+        const isUrgent = nearest.days_delta <= 0;
+        const isSoon = nearest.days_delta > 0 && nearest.days_delta <= 3;
+        const badgeText =
+          nearest.days_delta === 0
+            ? t('subs.dueToday')
+            : nearest.days_delta > 0
+              ? t('subs.dueInDays', { days: nearest.days_delta })
+              : t('subs.overdueDays', { days: Math.abs(nearest.days_delta) });
+        return (
+          <button
+            type="button"
+            onClick={() => navigate('/subscriptions')}
+            className="ui-panel flex min-h-10 w-full items-center justify-between gap-2.5 px-3.5 py-2 text-left transition-colors hover:bg-[var(--surface-2)] active:bg-[var(--surface-2)]"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              {dueSubs.length === 1 ? (
+                <SubscriptionIcon sub={nearest} className="size-3.5 shrink-0 text-[var(--fg)]" />
+              ) : (
+                <CreditCard className="size-3.5 shrink-0 text-[var(--warning)]" />
+              )}
+              <span className="truncate text-[13px] font-medium text-[var(--fg)]">
+                {t('subs.todayDueSummary', {
+                  count: dueSubs.length,
+                  name: nearest.name,
+                  amount: formatSubAmount(nearest.amount_cents, nearest.currency),
+                })}
+              </span>
+            </span>
+            <span
+              className={cn(
+                'shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums',
+                isUrgent
+                  ? 'bg-[var(--error-soft)] text-[var(--error)]'
+                  : isSoon
+                    ? 'bg-[var(--warning-soft)] text-[var(--warning)]'
+                    : 'bg-[var(--accent-soft)] text-[var(--accent)]',
+              )}
+            >
+              {badgeText}
+            </span>
+          </button>
+        );
+      })()}
 
       {/* Overdue carry-over banner with smooth expand/collapse */}
       {carried.length > 0 && (

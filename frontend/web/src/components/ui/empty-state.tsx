@@ -5,10 +5,12 @@ import { cn } from '@/lib/utils';
 export type EmptyStateTone = 'accent' | 'warning' | 'q1' | 'neutral';
 
 const TONE_BADGE_CLASSES: Record<EmptyStateTone, string> = {
-  accent: 'bg-[var(--accent-soft)] text-[var(--accent)]',
-  warning: 'bg-[var(--warning-soft)] text-[var(--warn)]',
-  q1: 'bg-[var(--q1-soft)] text-[var(--q1)]',
-  neutral: 'bg-[var(--surface-2)] text-[var(--muted)]',
+  accent:
+    'border-[color-mix(in_srgb,currentColor_20%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]',
+  warning:
+    'border-[color-mix(in_srgb,currentColor_20%,transparent)] bg-[var(--warning-soft)] text-[var(--warn)]',
+  q1: 'border-[color-mix(in_srgb,currentColor_20%,transparent)] bg-[var(--q1-soft)] text-[var(--q1)]',
+  neutral: 'border-[var(--line)] bg-[var(--surface-2)] text-[var(--fg-2)]',
 };
 
 export interface EmptyStateProps {
@@ -47,19 +49,17 @@ export function EmptyState({
         className,
       )}
     >
-      {icon &&
-        (tone ? (
-          <span
-            aria-hidden="true"
-            className={cn('grid size-11 place-items-center rounded-2xl', TONE_BADGE_CLASSES[tone])}
-          >
-            {icon}
-          </span>
-        ) : (
-          <span aria-hidden="true" className="inline-flex items-center opacity-45">
-            {icon}
-          </span>
-        ))}
+      {icon && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'icon-well-emblem grid size-12 place-items-center rounded-[14px] border [&_svg]:size-5',
+            TONE_BADGE_CLASSES[tone ?? 'neutral'],
+          )}
+        >
+          {icon}
+        </span>
+      )}
       <p className="text-[14px] font-semibold text-[var(--fg-2)]">{title}</p>
       {description && <p className="max-w-xs text-[12.5px] text-[var(--muted)]">{description}</p>}
       {action && <div className="mt-1">{action}</div>}

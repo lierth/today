@@ -32,14 +32,16 @@ function ensureColorSchemeMeta() {
   return meta;
 }
 
-function ensureThemeColorMeta() {
-  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (!meta) {
-    meta = document.createElement('meta');
+function setThemeColorMetas(bg: string) {
+  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  if (metas.length === 0) {
+    const meta = document.createElement('meta');
     meta.name = 'theme-color';
+    meta.setAttribute('content', bg);
     document.head.appendChild(meta);
+    return;
   }
-  return meta;
+  metas.forEach((meta) => meta.setAttribute('content', bg));
 }
 
 function readStoredState(): AppearanceState {
@@ -102,7 +104,7 @@ function writeDomAppearance(state: AppearanceState) {
     document.body.style.backgroundColor = bg;
   }
   ensureColorSchemeMeta().setAttribute('content', modeLabel);
-  ensureThemeColorMeta().setAttribute('content', bg);
+  setThemeColorMetas(bg);
   persistStateLocally(state, resolved);
   return resolved;
 }

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   CalendarClock,
   CalendarDays,
+  CreditCard,
   Flame,
   FolderKanban,
   History,
@@ -192,29 +193,41 @@ export function CommandPalette({
                 <Sun className="size-4" />
                 {t('nav.today')}
               </CommandItem>
-              <CommandItem value="nav-inbox" onSelect={() => go('/inbox')}>
-                <Inbox className="size-4" />
-                {t('nav.inbox')}
+              <CommandItem value="nav-plan" onSelect={() => go('/plan')}>
+                <CalendarDays className="size-4" />
+                {t('nav.plan')}
               </CommandItem>
-              <CommandItem value="nav-upcoming" onSelect={() => go('/upcoming')}>
-                <CalendarClock className="size-4" />
-                {t('nav.upcoming')}
-              </CommandItem>
-              <CommandItem value="nav-calendar" onSelect={() => go('/calendar')}>
+              <CommandItem value="nav-calendar" onSelect={() => go('/plan?view=calendar')}>
                 <CalendarDays className="size-4" />
                 {t('nav.calendar')}
               </CommandItem>
-              <CommandItem value="nav-matrix" onSelect={() => go('/matrix')}>
+              <CommandItem value="nav-upcoming" onSelect={() => go('/plan?view=upcoming')}>
+                <CalendarClock className="size-4" />
+                {t('nav.upcoming')}
+              </CommandItem>
+              <CommandItem value="nav-matrix" onSelect={() => go('/plan?view=matrix')}>
                 <LayoutGrid className="size-4" />
                 {t('nav.matrix')}
+              </CommandItem>
+              <CommandItem value="nav-inbox" onSelect={() => go('/inbox')}>
+                <Inbox className="size-4" />
+                {t('nav.inbox')}
               </CommandItem>
               <CommandItem value="nav-habits" onSelect={() => go('/habits')}>
                 <Flame className="size-4" />
                 {t('nav.habits')}
               </CommandItem>
+              <CommandItem value="nav-history" onSelect={() => go('/habits?tab=review')}>
+                <History className="size-4" />
+                {t('habits.viewReview')}
+              </CommandItem>
               <CommandItem value="nav-days" onSelect={() => go('/days')}>
                 <Sparkles className="size-4" />
                 {t('nav.days')}
+              </CommandItem>
+              <CommandItem value="nav-subscriptions" onSelect={() => go('/days?tab=subscriptions')}>
+                <CreditCard className="size-4" />
+                {t('nav.subscriptions')}
               </CommandItem>
               <CommandItem value="nav-categories" onSelect={() => go('/categories')}>
                 <FolderKanban className="size-4" />
@@ -223,10 +236,6 @@ export function CommandPalette({
               <CommandItem value="nav-tags" onSelect={() => go('/tags')}>
                 <Tag className="size-4" />
                 {t('nav.tags')}
-              </CommandItem>
-              <CommandItem value="nav-history" onSelect={() => go('/history')}>
-                <History className="size-4" />
-                {t('nav.historyShort')}
               </CommandItem>
               <CommandItem value="nav-settings" onSelect={() => go('/settings')}>
                 <Settings className="size-4" />

@@ -6,8 +6,9 @@ import { keys } from '@/lib/queries';
 import { useI18n, type MessageKey } from '@/lib/i18n';
 import { isoDate, tomorrow } from '@/lib/schedule';
 import { Button } from './ui/button';
-import { Calendar } from './ui/calendar';
 import { Collapsible } from './ui/collapsible';
+import { DatePickerPanel } from './ui/date-picker';
+import { InlineAlert } from './ui/inline-alert';
 import { Input } from './ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
@@ -137,9 +138,9 @@ export function ScheduleFields({
           <PopoverContent
             side={side}
             align={side === 'right' ? 'center' : 'start'}
-            className="w-auto p-0"
+            className="w-[308px] rounded-[16px] border border-[var(--line-strong)] bg-[var(--popover-bg)] p-3.5 shadow-[var(--shadow-popover)] [@media(max-height:480px)]:p-2.5"
           >
-            <div className="flex gap-1 border-b border-[var(--line-2)] p-2 [@media(max-height:480px)]:py-1">
+            <div className="mb-2.5 flex gap-1 border-b border-[var(--line-2)] pb-2 [@media(max-height:480px)]:mb-1.5 [@media(max-height:480px)]:pb-1">
               <Button type="button" variant="ghost" size="sm" onClick={() => chooseDate(key)}>
                 {t('common.today')}
               </Button>
@@ -152,14 +153,13 @@ export function ScheduleFields({
                 {t('common.tomorrow')}
               </Button>
             </div>
-            <Calendar
-              className="[@media(max-height:480px)]:p-2 [@media(max-height:480px)]:[--cell-size:28px]"
-              mode="single"
-              required
-              today={new Date(key + 'T12:00:00')}
-              selected={selected}
-              defaultMonth={selected}
-              onSelect={(d) => chooseDate(isoDate(d))}
+            <DatePickerPanel
+              value={isoDate(selected)}
+              todayKey={key}
+              presets={[]}
+              hideFooter
+              onSelect={chooseDate}
+              onClose={() => setOpen(false)}
             />
           </PopoverContent>
         </Popover>
@@ -235,7 +235,7 @@ export function ScheduleFields({
                 value={intervalFreq}
                 onValueChange={(v) => onRepeat(`FREQ=${v};INTERVAL=${intervalValue}`)}
               >
-                <SelectTrigger aria-label={t('schedule.intervalUnitAria')} className="h-8 w-[84px]">
+                <SelectTrigger aria-label={t('schedule.intervalUnitAria')} className="h-8 w-auto min-w-[92px] whitespace-nowrap">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -271,9 +271,9 @@ export function ScheduleFields({
                   className="font-mono text-[12px]"
                 />
                 {rruleInvalid && (
-                  <p role="alert" className="text-[11.5px] text-[var(--error)]">
+                  <InlineAlert variant="inline" className="text-[11.5px]">
                     {t('schedule.rruleHint')}
-                  </p>
+                  </InlineAlert>
                 )}
               </div>
             </Collapsible>

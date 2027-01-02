@@ -36,7 +36,7 @@ const DialogOverlay = React.forwardRef<
       ref={ref}
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-x-0 top-0 bottom-[calc(0px-var(--bottom-fix,0px))] z-50 bg-[var(--overlay)]',
+        'fixed inset-x-0 top-0 bottom-[calc(0px-var(--bottom-fix,0px))] z-[var(--z-overlay)] bg-[var(--overlay)]',
         className,
       )}
       {...props}
@@ -110,12 +110,12 @@ function DialogContent({
           if (asMobileSheet) swipe.handlers.onTouchCancel();
         }}
         className={cn(
-          'fixed z-50 flex flex-col gap-4 overflow-y-auto border bg-card shadow-(--shadow-dialog) outline-none',
+          'fixed z-[var(--z-overlay)] flex flex-col gap-4 overflow-y-auto border bg-card shadow-(--shadow-dialog) outline-none',
           !asMobileSheet &&
-            'top-[calc(var(--today-vvt,0px)+var(--today-vvh,100dvh)/2)] left-1/2 max-h-[calc(var(--today-vvh,100dvh)-2rem)] w-[calc(100%-2rem)] max-w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-2xl p-5 transition-[top,max-height] duration-[150ms] ease-[var(--ease-out)]',
+            'top-[calc(var(--today-vvt,0px)+var(--today-vvh,100dvh)/2)] left-1/2 max-h-[calc(var(--today-vvh,100dvh)-max(2rem,max(var(--desktop-top-offset),var(--mobile-safe-top))+env(safe-area-inset-bottom)+24px))] w-[calc(100%-2rem)] max-w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-2xl p-5 transition-[top,max-height] duration-[150ms] ease-[var(--ease-out)]',
           className,
           asMobileSheet &&
-            'inset-x-0 top-auto right-0 bottom-[calc(0px-var(--bottom-fix,0px))] left-0 max-h-[min(90dvh,calc(var(--today-vvh,100dvh)-20px))] w-full max-w-none translate-x-0 translate-y-0 rounded-t-[22px] rounded-b-none border-x-0 border-b-0',
+            'inset-x-0 top-auto right-0 bottom-[calc(0px-var(--bottom-fix,0px))] left-0 max-h-[min(90dvh,calc(var(--today-vvh,100dvh)-var(--mobile-safe-top)-12px))] w-full max-w-none translate-x-0 translate-y-0 rounded-t-[22px] rounded-b-none border-x-0 border-b-0',
           asMobileSheet && !isZeroPad && 'px-5 pt-2.5 pb-[calc(var(--safe-bottom)+16px)]',
           asMobileSheet && isZeroPad && 'p-0',
         )}
@@ -142,10 +142,10 @@ function DialogContent({
             ref={asMobileSheet ? closeRef : undefined}
             data-slot="dialog-close"
             className={cn(
-              "absolute grid place-items-center transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+              "absolute grid place-items-center transition-[background-color,color,transform] duration-[var(--dur-fast)] ease-[var(--ease-out)] active:scale-[0.92] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
               asMobileSheet
-                ? 'top-4 right-4 size-8 rounded-full bg-[var(--surface-2)] text-[var(--fg-2)] hover:text-[var(--fg)]'
-                : 'top-2.5 right-2.5 size-9 rounded-[7px] text-muted-foreground hover:bg-accent hover:text-foreground md:top-3.5 md:right-3.5 md:size-[26px]',
+                ? 'top-4 right-4 size-7 rounded-full bg-[var(--surface-2)] text-[var(--fg-2)] hover:text-[var(--fg)] md:rounded-[7px] md:bg-transparent md:text-[var(--muted)] md:hover:bg-[var(--surface-2)] md:hover:text-[var(--fg)]'
+                : 'top-3 right-3 size-7 rounded-full bg-[var(--surface-2)] text-[var(--fg-2)] md:top-3.5 md:right-3.5 md:size-[26px] md:rounded-[7px] md:bg-transparent md:text-[var(--muted)] md:hover:bg-[var(--surface-2)] md:hover:text-[var(--fg)]',
             )}
           >
             <XIcon />

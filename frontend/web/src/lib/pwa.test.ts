@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { api } from './api';
 import {
+  CLIENT_BUILD_ID,
+  checkServerVersion,
   clearAppBadge,
   installIosStandaloneEdgeGuard,
   installKeyboardViewportSync,
   isIosStandalonePwa,
+  reportServerBuild,
   safeSameOriginPath,
+  subscribeServerBuild,
   syncAppBadge,
   syncStandaloneBottomFix,
 } from './pwa';
@@ -503,7 +508,7 @@ describe('installIosStandaloneEdgeGuard', () => {
     });
   });
 
-  it('blocks left-edge touches up to 36px and allows touches at 37px', () => {
+  it('blocks left-edge touches up to 20px and allows touches at 21px', () => {
     Object.defineProperty(navigator, 'userAgent', {
       configurable: true,
       value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
@@ -519,15 +524,42 @@ describe('installIosStandaloneEdgeGuard', () => {
       return ev;
     };
 
-    const at36 = makeTouchEvent(36);
-    document.dispatchEvent(at36);
-    expect(at36.defaultPrevented).toBe(true);
+    const at14 = makeTouchEvent(14);
+    document.dispatchEvent(at14);
+    expect(at14.defaultPrevented).toBe(true);
 
-    const at37 = makeTouchEvent(37);
-    document.dispatchEvent(at37);
-    expect(at37.defaultPrevented).toBe(false);
+    const at20 = makeTouchEvent(20);
+    document.dispatchEvent(at20);
+    expect(at20.defaultPrevented).toBe(true);
+
+    const at21 = makeTouchEvent(21);
+    document.dispatchEvent(at21);
+    expect(at21.defaultPrevented).toBe(false);
 
     cleanup();
+  });
+
+  it('does not preventDefault on interactive controls along the left edge', () => {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+    });
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    Object.defineProperty(window.history, 'length', { configurable: true, value: 3 });
+
+    const btn = document.createElement('button');
+    document.body.appendChild(btn);
+
+    const cleanup = installIosStandaloneEdgeGuard();
+    try {
+      const ev = new Event('touchstart', { bubbles: true, cancelable: true }) as TouchEvent;
+      Object.defineProperty(ev, 'touches', { value: [{ clientX: 16 }] });
+      btn.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(false);
+    } finally {
+      cleanup();
+      btn.remove();
+    }
   });
 
   it('guards left-edge touches once history.length grows past 1 after cold start', () => {
@@ -555,5 +587,61 @@ describe('installIosStandaloneEdgeGuard', () => {
     expect(navigatedEdge.defaultPrevented).toBe(true);
 
     cleanup();
+  });
+});
+
+describe('server build pub/sub', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('ignores empty, dev, and matching builds, notifies subscribers, and replays latest build', () => {
+    const listener = vi.fn();
+    const unsub = subscribeServerBuild(listener);
+
+    expect(reportServerBuild(null)).toBe(false);
+    expect(reportServerBuild('  ')).toBe(false);
+    expect(reportServerBuild('dev')).toBe(false);
+    expect(reportServerBuild(CLIENT_BUILD_ID)).toBe(false);
+    expect(listener).not.toHaveBeenCalled();
+
+    expect(reportServerBuild('  build-alpha  ')).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenLastCalledWith('build-alpha');
+
+    // Late subscriber receives latest detected build synchronously.
+    const lateListener = vi.fn();
+    const unsubLate = subscribeServerBuild(lateListener);
+    expect(lateListener).toHaveBeenCalledWith('build-alpha');
+
+    unsub();
+    expect(reportServerBuild('build-beta')).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(lateListener).toHaveBeenLastCalledWith('build-beta');
+
+    unsubLate();
+  });
+
+  it('propagates newer build IDs from checkServerVersion and X-Today-Build API headers', async () => {
+    const seen: string[] = [];
+    const unsub = subscribeServerBuild((id) => seen.push(id));
+
+    vi.spyOn(api, 'version').mockResolvedValueOnce({
+      version: '1.0.0',
+      build_id: 'build-from-version',
+    });
+    await expect(checkServerVersion()).resolves.toBe('build-from-version');
+    expect(seen).toContain('build-from-version');
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(null, {
+        status: 304,
+        headers: { 'X-Today-Build': 'build-from-header' },
+      }),
+    );
+    await expect(api.version()).rejects.toThrow();
+    expect(seen).toContain('build-from-header');
+
+    unsub();
   });
 });

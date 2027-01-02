@@ -8,19 +8,13 @@ import { itemClock } from '@/lib/schedule';
 import { api, formatUserError } from '@/lib/api';
 import { useRefreshLists } from '@/lib/queries';
 import { useI18n } from '@/lib/i18n';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from './ui/dialog';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from './ui/sheet';
+import { DialogFooter } from './ui/dialog';
+import { ResponsiveModal } from './ui/responsive-modal';
 import { useIsMobile } from '@/lib/useIsMobile';
 import { isFinePointer, useModalHistory } from '@/lib/useModalHistory';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { InlineAlert } from './ui/inline-alert';
 import { Input } from './ui/input';
 import { ScheduleFields } from './ScheduleFields';
 import { CategoryPicker } from './CategoryPicker';
@@ -298,11 +292,7 @@ export function CreateItemDialog({
           rows={3}
           className="notes"
         />
-        {error && (
-          <p role="alert" className="text-[12px] text-[var(--error)]">
-            {error}
-          </p>
-        )}
+        {error && <InlineAlert variant="inline">{error}</InlineAlert>}
       </fieldset>
       {isMobile ? (
         <div className="flex shrink-0 items-center gap-2 border-t border-[var(--line-2)] bg-[var(--surface)] px-4 pt-3 pb-[var(--safe-bottom)]">
@@ -332,43 +322,8 @@ export function CreateItemDialog({
     </form>
   );
 
-  if (isMobile) {
-    return (
-      <Sheet
-        open={open}
-        onOpenChange={(next) => {
-          if (!busy) {
-            if (!next) dismissCreate();
-            else onOpenChange(next);
-          }
-        }}
-      >
-        <SheetContent
-          side="bottom"
-          showCloseButton={false}
-          data-morph-target="create-item"
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            if (isFinePointer()) {
-              titleInputRef.current?.focus();
-            }
-          }}
-          className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden bg-[var(--surface)] p-0"
-        >
-          <SheetHeader className="shrink-0 border-b border-[var(--line-2)] px-4 pt-1 pb-2.5">
-            <SheetTitle className="text-center text-[15px] font-semibold">
-              {t('nav.addTask')}
-            </SheetTitle>
-            <SheetDescription className="sr-only">{t('createDialog.desc')}</SheetDescription>
-          </SheetHeader>
-          {formBody}
-        </SheetContent>
-      </Sheet>
-    );
-  }
-
   return (
-    <Dialog
+    <ResponsiveModal
       open={open}
       onOpenChange={(next) => {
         if (!busy) {
@@ -376,23 +331,21 @@ export function CreateItemDialog({
           else onOpenChange(next);
         }
       }}
+      title={t('nav.addTask')}
+      description={t('createDialog.desc')}
+      dataMorphTarget="create-item"
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        if (isFinePointer()) {
+          titleInputRef.current?.focus();
+        }
+      }}
+      mobileContentClassName="max-h-[min(88dvh,calc(var(--today-vvh,100dvh)-var(--mobile-safe-top)-12px))] bg-[var(--surface)]"
+      desktopContentClassName="max-h-[min(86dvh,calc(var(--today-vvh,100dvh)-var(--desktop-top-offset)-env(safe-area-inset-bottom)-2rem))] max-w-[540px] sm:max-w-[540px]"
+      desktopHeaderClassName="pr-12"
+      desktopTitleClassName=""
     >
-      <DialogContent
-        data-morph-target="create-item"
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          if (isFinePointer()) {
-            titleInputRef.current?.focus();
-          }
-        }}
-        className="flex max-h-[90dvh] max-w-[540px] flex-col gap-0 overflow-hidden p-0"
-      >
-        <DialogHeader className="shrink-0 border-b border-[var(--line-2)] px-4 py-3 pr-12">
-          <DialogTitle>{t('nav.addTask')}</DialogTitle>
-          <DialogDescription className="sr-only">{t('createDialog.desc')}</DialogDescription>
-        </DialogHeader>
-        {formBody}
-      </DialogContent>
-    </Dialog>
+      {formBody}
+    </ResponsiveModal>
   );
 }

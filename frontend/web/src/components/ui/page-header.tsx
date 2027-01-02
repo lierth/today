@@ -35,7 +35,10 @@ export function PageHeader({
     >
       <h1 className="page-title hidden items-center gap-2 md:flex">
         {icon && (
-          <span aria-hidden="true" className="inline-flex shrink-0 items-center text-[var(--accent)]">
+          <span
+            aria-hidden="true"
+            className="icon-well-emblem grid size-7 shrink-0 place-items-center rounded-[8px] border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent)] [&_svg]:size-4 [&_svg]:stroke-[1.9]"
+          >
             {icon}
           </span>
         )}

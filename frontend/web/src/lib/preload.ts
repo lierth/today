@@ -55,12 +55,14 @@ export const routePages = {
   TodayPage: createPreloadableLazy(() =>
     import('@/routes/TodayPage').then((m) => ({ default: m.TodayPage })),
   ),
+  PlanPage: createPreloadableLazy(() => import('@/routes/PlanPage')),
   InboxPage: createPreloadableLazy(() => import('@/routes/InboxPage')),
   UpcomingPage: createPreloadableLazy(() => import('@/routes/UpcomingPage')),
   CalendarPage: createPreloadableLazy(() => import('@/routes/CalendarPage')),
   MatrixPage: createPreloadableLazy(() => import('@/routes/MatrixPage')),
   HabitsPage: createPreloadableLazy(() => import('@/routes/HabitsPage')),
   DaysPage: createPreloadableLazy(() => import('@/routes/DaysPage')),
+  SubscriptionsPage: createPreloadableLazy(() => import('@/routes/SubscriptionsPage')),
   HistoryPage: createPreloadableLazy(() => import('@/routes/HistoryPage')),
   SearchPage: createPreloadableLazy(() => import('@/routes/SearchPage')),
   CategoriesPage: createPreloadableLazy(() => import('@/routes/CategoriesPage')),
@@ -107,6 +109,7 @@ export function shouldSkipBackgroundPreload(): boolean {
 
 const ROUTE_CHUNK_LOADERS: Record<string, () => Promise<unknown>> = {
   '/': () => routePages.TodayPage.preload(),
+  '/plan': () => routePages.PlanPage.preload(),
   '/inbox': () => routePages.InboxPage.preload(),
   '/upcoming': () => routePages.UpcomingPage.preload(),
   '/calendar': () => routePages.CalendarPage.preload(),
@@ -117,6 +120,7 @@ const ROUTE_CHUNK_LOADERS: Record<string, () => Promise<unknown>> = {
   '/tags': () => routePages.TagsPage.preload(),
   '/habits': () => routePages.HabitsPage.preload(),
   '/days': () => routePages.DaysPage.preload(),
+  '/subscriptions': () => routePages.SubscriptionsPage.preload(),
   '/trash': () => routePages.TrashPage.preload(),
   '/settings': () => routePages.SettingsPage.preload(),
 };
@@ -127,6 +131,16 @@ function prefetchRouteData(pathname: string, queryClient: QueryClient) {
     case '/':
       void queryClient.prefetchQuery({ queryKey: keys.today, queryFn: api.today });
       break;
+    case '/plan': {
+      const y = new Date().getFullYear();
+      const from = `${y}-01-01`;
+      const to = `${y}-12-31`;
+      void queryClient.prefetchQuery({
+        queryKey: keys.timeline(from, to),
+        queryFn: () => api.timeline(from, to),
+      });
+      break;
+    }
     case '/matrix':
       void queryClient.prefetchQuery({
         queryKey: keys.matrix(false, ''),
@@ -173,6 +187,12 @@ function prefetchRouteData(pathname: string, queryClient: QueryClient) {
     case '/days':
       void queryClient.prefetchQuery({ queryKey: keys.days, queryFn: api.days });
       break;
+    case '/subscriptions':
+      void queryClient.prefetchQuery({
+        queryKey: keys.subscriptions,
+        queryFn: api.subscriptions,
+      });
+      break;
     case '/settings':
       void queryClient.prefetchQuery({ queryKey: keys.settings, queryFn: () => api.settings() });
       void queryClient.prefetchQuery({ queryKey: keys.devices, queryFn: () => api.devices() });
@@ -200,17 +220,13 @@ export function preloadRoute(path: string, queryClient?: QueryClient): void {
 }
 
 const MORE_SHEET_GRID_ROUTES = [
-  '/matrix',
-  '/inbox',
-  '/upcoming',
-  '/history',
   '/categories',
   '/tags',
   '/trash',
   '/settings',
 ] as const;
 
-const MORE_SHEET_ROUTES = [...MORE_SHEET_GRID_ROUTES, '/search'] as const;
+const MORE_SHEET_ROUTES = [...MORE_SHEET_GRID_ROUTES, '/search', '/inbox'] as const;
 
 /**
  * Preloads JS chunks and initial query data for all routes inside the mobile "More" sheet.
@@ -234,12 +250,9 @@ export function preloadMoreSheetRoutes(queryClient?: QueryClient): void {
   }
 }
 
-const IDLE_PRIORITY_ROUTES = ['/', '/calendar', '/habits', '/days', '/settings'] as const;
+const IDLE_PRIORITY_ROUTES = ['/', '/plan', '/habits', '/days', '/settings'] as const;
 const IDLE_SECONDARY_CHUNK_ROUTES = [
-  '/matrix',
   '/inbox',
-  '/upcoming',
-  '/history',
   '/categories',
   '/tags',
   '/trash',

@@ -193,7 +193,7 @@ export function DateTimePicker({
             mobileMode="center"
             showCloseButton={false}
             aria-describedby={undefined}
-            className="max-h-[calc(100dvh-24px)] w-[min(340px,calc(100vw-24px))] max-w-none gap-0 overflow-y-auto rounded-[20px] border border-[var(--line-strong)] bg-[var(--popover-bg)] p-4 shadow-[var(--shadow-dialog)]"
+            className="max-h-[calc(var(--today-vvh,100dvh)-max(2rem,max(var(--desktop-top-offset),var(--mobile-safe-top))+env(safe-area-inset-bottom)+24px))] w-[min(340px,calc(100vw-24px))] max-w-none gap-0 overflow-y-auto rounded-[20px] border border-[var(--line-strong)] bg-[var(--popover-bg)] p-4 shadow-[var(--shadow-dialog)]"
           >
             <DialogTitle className="sr-only">{resolvedAriaLabel}</DialogTitle>
             {open && panelBody}

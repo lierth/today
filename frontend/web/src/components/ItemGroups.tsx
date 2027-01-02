@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Group, Item } from '@today/shared';
@@ -20,6 +20,7 @@ export function ItemGroups({
   selectedIds = [],
   onToggleSelect,
   onEnterBulkWith,
+  firstGroupAction,
 }: {
   groups: Group[];
   upcoming?: boolean;
@@ -28,6 +29,7 @@ export function ItemGroups({
   selectedIds?: string[];
   onToggleSelect?: (id: string) => void;
   onEnterBulkWith?: (id: string) => void;
+  firstGroupAction?: ReactNode;
 }) {
   const { t } = useI18n();
   const { openItem } = useItemDialog();
@@ -50,7 +52,13 @@ export function ItemGroups({
     }
   };
 
-  return groups.map(({ Label, Items }) => {
+  const isDoneGroup = (label: string) =>
+    upcoming && (label.startsWith('已完成') || label.toLowerCase().startsWith('done'));
+  const firstSectionIdx = groups.findIndex(
+    ({ Label, Items }) => Boolean(Items?.length) && !isDoneGroup(Label),
+  );
+
+  return groups.map(({ Label, Items }, idx) => {
     if (!Items?.length) return null;
     const date = Items[0]?.date_local ?? '';
     const key = upcoming ? Label : date;
@@ -119,7 +127,7 @@ export function ItemGroups({
       </Panel>
     );
 
-    if (upcoming && (Label.startsWith('已完成') || Label.toLowerCase().startsWith('done'))) {
+    if (isDoneGroup(Label)) {
       return (
         <details key={key} className="group">
           <summary className="section-title mb-1.5 flex min-h-7 cursor-pointer list-none items-center gap-1 px-1 [&::-webkit-details-marker]:hidden">
@@ -131,23 +139,31 @@ export function ItemGroups({
       );
     }
 
+    const showPostpone = isOverdue && openOverdue.length > 0;
+    const showFirstAction = idx === firstSectionIdx && Boolean(firstGroupAction);
+
     return (
       <section key={key} className="cv-group flex flex-col gap-1.5">
-        <div className="sticky top-[var(--mobile-top-offset)] z-10 flex items-center justify-between gap-2 bg-[var(--bg)] px-1 py-1 md:top-[env(safe-area-inset-top)]">
-          <h2 className="section-title">
+        <div className="sticky top-[calc(var(--mobile-top-offset)+var(--plan-bar-h,0px))] z-10 flex items-center justify-between gap-2 bg-[var(--bg)] px-1 py-1 md:top-[calc(var(--desktop-top-offset)+var(--plan-bar-h,0px))]">
+          <h2 className={cn('section-title', isOverdue && 'text-[var(--error)]')}>
             {!upcoming && date ? t('common.yearLabel', { year: date.slice(0, 4) }) : ''}
             {Label}
           </h2>
-          {isOverdue && openOverdue.length > 0 && (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={postponing}
-              onClick={() => void postponeOverdue(openOverdue)}
-            >
-              {t('itemGroups.carryAllToday')}
-            </Button>
+          {(showPostpone || showFirstAction) && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {showPostpone && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={postponing}
+                  onClick={() => void postponeOverdue(openOverdue)}
+                >
+                  {t('itemGroups.carryAllToday')}
+                </Button>
+              )}
+              {showFirstAction && firstGroupAction}
+            </div>
           )}
         </div>
         {list}

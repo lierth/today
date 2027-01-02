@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -19,6 +19,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  CreditCard,
   Flame,
   GripVertical,
   Inbox,
@@ -26,7 +27,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { CalendarDay, DayEvent, HabitLog, Item } from '@today/shared';
+import type { CalendarDay, DayEvent, HabitLog, Item, Subscription } from '@today/shared';
 import { api, formatUserError } from '@/lib/api';
 import { formatIntlDate } from '@/lib/date';
 import { buildQuickCreateFields } from '@/lib/useParsedTitle';
@@ -40,9 +41,13 @@ import {
   useItemActions,
   usePatchItem,
   useRefreshLists,
+  useSubscriptions,
   useUndo,
 } from '@/lib/queries';
+import { formatSubAmount, SUB_CYCLE_SHORT_KEY } from '@/lib/subscriptions';
+import { SubscriptionIcon } from '@/lib/subscriptionIcons';
 import { useItemDialog } from '@/lib/itemDialog';
+import { useIsXL } from '@/lib/useIsMobile';
 import { ItemRow } from '@/components/ItemRow';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { Panel } from '@/components/ui/panel';
@@ -92,25 +97,27 @@ function DraggableChip({ item, onOpen }: { item: Item; onOpen: () => void }) {
     <div
       ref={setNodeRef}
       className={cn(
-        'flex items-center gap-0.5 truncate rounded-[3px] px-1 py-0 text-[10.5px] leading-tight',
+        'flex items-center gap-1 truncate rounded-[4px] px-1 py-0 text-[10.5px] leading-tight',
         item.status === 'done'
           ? 'text-[var(--muted)] line-through'
           : 'bg-[var(--surface-2)] text-[var(--fg-2)]',
         isDragging && 'opacity-35',
       )}
-      style={{
-        borderLeft: `2px solid ${QUADRANT_META[quad].colorVar}`,
-      }}
     >
       <button
         type="button"
         aria-label={t('calendar.dragRescheduleAria', { title: item.title })}
-        className="shrink-0 touch-none cursor-grab text-[var(--faint)] hover:text-[var(--fg-2)]"
+        className="grid min-h-6 min-w-6 shrink-0 touch-none cursor-grab place-items-center text-[var(--faint)] hover:text-[var(--fg-2)]"
         {...attributes}
         {...listeners}
       >
         <GripVertical className="size-2.5" />
       </button>
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full"
+        style={{ backgroundColor: QUADRANT_META[quad].colorVar }}
+      />
       <button
         type="button"
         onClick={onOpen}
@@ -137,6 +144,7 @@ function DayCell({
   list,
   dayCount,
   habitCount,
+  subCount,
   inMonth,
   isToday,
   isSelected,
@@ -151,6 +159,7 @@ function DayCell({
   list: Item[];
   dayCount: number;
   habitCount: number;
+  subCount: number;
   inMonth: boolean;
   isToday: boolean;
   isSelected: boolean;
@@ -188,7 +197,7 @@ function DayCell({
       aria-selected={isSelected}
       className={cn(
         'flex flex-col items-center p-1 text-center transition-colors md:items-start md:p-1.5 md:text-left',
-        isWeek ? 'min-h-[68px] md:min-h-[120px]' : 'min-h-[54px] md:min-h-[92px]',
+        isWeek ? 'min-h-[54px] md:min-h-[120px]' : 'min-h-[54px] md:min-h-[92px]',
         idx % 7 !== 6 && 'md:border-r md:border-[var(--line-2)]',
         idx < totalCells - 7 && 'md:border-b md:border-[var(--line-2)]',
         isOver
@@ -262,12 +271,18 @@ function DayCell({
             +{list.length - (isWeek ? 4 : 2)}
           </div>
         )}
-        {(dayCount > 0 || habitCount > 0) && (
+        {(dayCount > 0 || habitCount > 0 || subCount > 0) && (
           <div className="flex items-center gap-1.5 px-1 pt-0.5 text-[10px] text-[var(--muted)]">
             {dayCount > 0 && (
               <span className="inline-flex items-center gap-0.5 text-[var(--accent)]">
                 <Sparkles className="size-2.5" />
                 {dayCount}
+              </span>
+            )}
+            {subCount > 0 && (
+              <span className="inline-flex items-center gap-0.5 text-[var(--warning)]">
+                <CreditCard className="size-2.5" />
+                {subCount}
               </span>
             )}
             {habitCount > 0 && (
@@ -293,6 +308,7 @@ function DayCell({
           );
         })}
         {dayCount > 0 && <span className="size-1 rounded-full bg-[var(--accent)]" />}
+        {subCount > 0 && <span className="size-1 rounded-full bg-[var(--warning)]" />}
         {habitCount > 0 && <span className="size-1 rounded-full bg-[var(--success)]" />}
       </div>
     </div>
@@ -320,15 +336,15 @@ function BacklogDraggableCard({ item, onOpen }: { item: Item; onOpen: () => void
       <button
         type="button"
         aria-label={t('calendar.dragScheduleAria', { title: item.title })}
-        className="shrink-0 touch-none cursor-grab text-[var(--faint)] hover:text-[var(--fg-2)] active:cursor-grabbing"
+        className="grid min-h-6 min-w-6 shrink-0 touch-none cursor-grab place-items-center text-[var(--faint)] hover:text-[var(--fg-2)] active:cursor-grabbing"
         {...attributes}
         {...listeners}
       >
         <GripVertical className="size-3.5" />
       </button>
       <span
-        aria-hidden
-        className="h-3.5 w-[2.5px] shrink-0 rounded-full"
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full"
         style={{ backgroundColor: QUADRANT_META[quad].colorVar }}
       />
       <button
@@ -342,13 +358,41 @@ function BacklogDraggableCard({ item, onOpen }: { item: Item; onOpen: () => void
   );
 }
 
-export default function CalendarPage() {
+export default function CalendarPage({
+  embedded = false,
+  initialDate,
+}: {
+  embedded?: boolean;
+  initialDate?: string;
+} = {}) {
   const todayKey = useMemo(() => isoDate(new Date()), []);
+  const validInitial = initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : '';
   const { t, locale, intlLocale } = useI18n();
   const tomorrowKey = useMemo(() => tomorrow(todayKey), [todayKey]);
-  const [view, setView] = useState<'month' | 'week'>('month');
-  const [cursor, setCursor] = useState<string>(todayKey);
-  const [selected, setSelected] = useState<string>(todayKey);
+  const [view, setView] = useState<'month' | 'week'>(() => {
+    try {
+      return window.sessionStorage.getItem('today-calendar-view') === 'week' ? 'week' : 'month';
+    } catch {
+      return 'month';
+    }
+  });
+  const [cursor, setCursor] = useState<string>(validInitial || todayKey);
+  const [selected, setSelected] = useState<string>(validInitial || todayKey);
+  const setCalendarView = (next: 'month' | 'week') => {
+    setView(next);
+    setCursor(selected);
+    try {
+      window.sessionStorage.setItem('today-calendar-view', next);
+    } catch {
+      // Ignore storage access errors.
+    }
+  };
+  useEffect(() => {
+    if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) {
+      setCursor(initialDate);
+      setSelected(initialDate);
+    }
+  }, [initialDate]);
   const [draft, setDraft] = useState('');
   const [adding, setAdding] = useState(false);
   const [activeItem, setActiveItem] = useState<Item | null>(null);
@@ -374,7 +418,7 @@ export default function CalendarPage() {
     }
     return null;
   });
-  const isWideDefault = typeof window !== 'undefined' && window.innerWidth >= 1280;
+  const isWideDefault = useIsXL();
   const backlogOpen = backlogPref !== null ? backlogPref : isWideDefault && backlogItems.length > 0;
   const toggleBacklog = () => {
     const next = !backlogOpen;
@@ -390,48 +434,60 @@ export default function CalendarPage() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const { cells, start, end, heading } = useMemo(() => {
+  const { monthCells, monthStart, monthEnd, heading, activeWeekRowIdx } = useMemo(() => {
     const base = parseIso(cursor);
-    if (view === 'week') {
-      const s = startOfWeek(base);
-      const list: string[] = [];
-      for (let i = 0; i < 7; i++) list.push(isoDate(addDays(s, i)));
-      const week = Math.ceil((base.getDate() + 6 - ((base.getDay() + 6) % 7)) / 7);
-      const heading =
-        locale === 'en'
-          ? `${formatIntlDate(intlLocale, { year: 'numeric', month: 'short' }, base)} · W${week}`
-          : t('calendar.weekHeading', { year: base.getFullYear(), month: base.getMonth() + 1, week });
-      return {
-        cells: list,
-        start: list[0] ?? todayKey,
-        end: list[6] ?? todayKey,
-        heading,
-      };
-    }
     const firstOfMonth = new Date(base.getFullYear(), base.getMonth(), 1, 12);
     const lastOfMonth = new Date(base.getFullYear(), base.getMonth() + 1, 0, 12);
     const gridStart = startOfWeek(firstOfMonth);
-    const totalCells =
-      Math.ceil(((lastOfMonth.getTime() - gridStart.getTime()) / 86400000 + 1) / 7) * 7;
+    const totalCells = Math.max(
+      35,
+      Math.ceil(((lastOfMonth.getTime() - gridStart.getTime()) / 86400000 + 1) / 7) * 7,
+    );
     const list: string[] = [];
-    for (let i = 0; i < Math.max(35, totalCells); i++) {
+    for (let i = 0; i < totalCells; i++) {
       list.push(isoDate(addDays(gridStart, i)));
     }
-    const heading =
-      locale === 'en'
-        ? formatIntlDate(intlLocale, { year: 'numeric', month: 'long' }, base)
-        : t('calendar.monthHeading', { year: base.getFullYear(), month: base.getMonth() + 1 });
+    const cursorIdx = list.indexOf(cursor);
+    const activeWeekRowIdx = cursorIdx >= 0 ? Math.floor(cursorIdx / 7) : 0;
+
+    let heading: string;
+    if (view === 'week') {
+      const week = Math.ceil((base.getDate() + 6 - ((base.getDay() + 6) % 7)) / 7);
+      heading =
+        locale === 'en'
+          ? `${formatIntlDate(intlLocale, { year: 'numeric', month: 'short' }, base)} · W${week}`
+          : t('calendar.weekHeading', {
+              year: base.getFullYear(),
+              month: base.getMonth() + 1,
+              week,
+            });
+    } else {
+      heading =
+        locale === 'en'
+          ? formatIntlDate(intlLocale, { year: 'numeric', month: 'long' }, base)
+          : t('calendar.monthHeading', { year: base.getFullYear(), month: base.getMonth() + 1 });
+    }
     return {
-      cells: list,
-      start: list[0] ?? todayKey,
-      end: list[list.length - 1] ?? todayKey,
+      monthCells: list,
+      monthStart: list[0] ?? todayKey,
+      monthEnd: list[list.length - 1] ?? todayKey,
       heading,
+      activeWeekRowIdx,
     };
   }, [cursor, view, todayKey, locale, intlLocale, t]);
 
+  const weekRows = useMemo(() => {
+    const rows: string[][] = [];
+    for (let i = 0; i < monthCells.length; i += 7) {
+      rows.push(monthCells.slice(i, i + 7));
+    }
+    return rows;
+  }, [monthCells]);
+
   const navigate = useNavigate();
-  const calendar = useCalendar(start, end);
+  const calendar = useCalendar(monthStart, monthEnd);
   const daysQuery = useDays();
+  const subsQuery = useSubscriptions();
   const cursorYear = parseIso(cursor).getFullYear();
   const timelineQuery = useQuery({
     queryKey: keys.habitTimeline(cursorYear, ''),
@@ -475,9 +531,23 @@ export default function CalendarPage() {
     return map;
   }, [timelineQuery.data]);
 
+  const subsByDate = useMemo(() => {
+    const map = new Map<string, Subscription[]>();
+    for (const sub of subsQuery.data?.subscriptions ?? []) {
+      if (sub.status !== 'active') continue;
+      const key = sub.effective_date || sub.next_date;
+      if (!key) continue;
+      const list = map.get(key) ?? [];
+      list.push(sub);
+      map.set(key, list);
+    }
+    return map;
+  }, [subsQuery.data]);
+
   const currentMonth = parseIso(cursor).getMonth();
   const selectedItems = byDate.get(selected) ?? [];
   const selectedDays = dayEventsByDate.get(selected) ?? [];
+  const selectedSubs = subsByDate.get(selected) ?? [];
   const selectedLogs = habitLogsByDate.get(selected) ?? [];
   const selectedMeta = metaByDate.get(selected);
   const selectedLunar =
@@ -499,7 +569,9 @@ export default function CalendarPage() {
   const shift = (dir: -1 | 1) => {
     const base = parseIso(cursor);
     if (view === 'week') {
-      setCursor(isoDate(addDays(base, dir * 7)));
+      const nextKey = isoDate(addDays(base, dir * 7));
+      setCursor(nextKey);
+      setSelected(nextKey);
     } else {
       setCursor(isoDate(new Date(base.getFullYear(), base.getMonth() + dir, 1, 12)));
     }
@@ -575,12 +647,23 @@ export default function CalendarPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-center justify-between gap-2 pb-1 md:gap-3 md:border-b md:border-[var(--line-strong)] md:pb-3">
+      <header
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-2 pb-1',
+          !embedded && 'md:gap-3 md:border-b md:border-[var(--line-strong)] md:pb-3',
+        )}
+      >
         <div className="flex items-center gap-1.5 md:gap-2">
-          <CalendarDays className="hidden size-5 text-[var(--accent)] md:block" />
-          <h1 className="text-[17px] font-bold tracking-[-0.02em] tabular-nums md:page-title">
-            {heading}
-          </h1>
+          {!embedded && <CalendarDays className="hidden size-5 text-[var(--accent)] md:block" />}
+          {embedded ? (
+            <h2 className="text-[16px] font-bold tracking-[-0.02em] tabular-nums text-[var(--fg)]">
+              {heading}
+            </h2>
+          ) : (
+            <h1 className="text-[17px] font-bold tracking-[-0.02em] tabular-nums md:page-title">
+              {heading}
+            </h1>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 md:gap-2">
@@ -633,7 +716,7 @@ export default function CalendarPage() {
           <SegmentedTabs
             ariaLabel={t('calendar.viewAria')}
             value={view}
-            onChange={setView}
+            onChange={setCalendarView}
             options={[
               { value: 'month', label: t('calendar.viewMonth') },
               { value: 'week', label: t('calendar.viewWeek') },
@@ -694,7 +777,6 @@ export default function CalendarPage() {
         >
           <div className="flex items-start gap-4">
           <div
-            key={`${view}-${heading}`}
             role="grid"
             aria-label={t('calendar.gridAria', { heading })}
             onTouchStart={(e) => {
@@ -711,9 +793,12 @@ export default function CalendarPage() {
               const dy = t.clientY - startPt.y;
               if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
                 shift(dx < 0 ? 1 : -1);
+              } else if (Math.abs(dy) > 36 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+                if (dy < 0 && view === 'month') setCalendarView('week');
+                else if (dy > 0 && view === 'week') setCalendarView('month');
               }
             }}
-            className="min-w-0 flex-1 overflow-hidden rounded-[14px] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-card)] md:rounded-[10px] md:border md:border-[var(--line-strong)] md:p-0 md:shadow-none"
+            className="min-w-0 flex-1 overflow-hidden rounded-[var(--radius-surface)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-card)] md:border md:border-[var(--line-strong)] md:p-0 md:shadow-none"
           >
             <div
               role="row"
@@ -733,32 +818,64 @@ export default function CalendarPage() {
               ))}
             </div>
             <div role="rowgroup">
-              {Array.from({ length: Math.ceil(cells.length / 7) }, (_, rowIdx) => (
-                <div key={rowIdx} role="row" className="grid grid-cols-7">
-                  {cells.slice(rowIdx * 7, rowIdx * 7 + 7).map((key, colIdx) => {
-                    const idx = rowIdx * 7 + colIdx;
-                    return (
-                      <DayCell
-                        key={key}
-                        dateKey={key}
-                        dayMeta={metaByDate.get(key)}
-                        list={byDate.get(key) ?? []}
-                        dayCount={dayEventsByDate.get(key)?.length ?? 0}
-                        habitCount={habitLogsByDate.get(key)?.length ?? 0}
-                        inMonth={view === 'week' || parseIso(key).getMonth() === currentMonth}
-                        isToday={key === todayKey}
-                        isSelected={key === selected}
-                        isWeek={view === 'week'}
-                        idx={idx}
-                        totalCells={cells.length}
-                        onSelect={() => setSelected(key)}
-                        onOpenItem={openItem}
-                      />
-                    );
-                  })}
-                </div>
-              ))}
+              {weekRows.map((rowCells, rowIdx) => {
+                const isRowVisible = view === 'month' || rowIdx === activeWeekRowIdx;
+                const rowStartKey = rowCells[0] ?? String(rowIdx);
+                return (
+                  <div
+                    key={rowStartKey}
+                    aria-hidden={!isRowVisible || undefined}
+                    className={cn(
+                      'grid transition-[grid-template-rows,opacity,visibility] duration-[240ms] ease-[var(--ease-out)] motion-reduce:transition-none',
+                      isRowVisible
+                        ? 'grid-rows-[1fr] opacity-100 visible'
+                        : 'grid-rows-[0fr] opacity-0 invisible pointer-events-none',
+                    )}
+                  >
+                    <div className="overflow-hidden">
+                      <div role="row" className="grid grid-cols-7">
+                        {rowCells.map((key, colIdx) => {
+                          const idx = rowIdx * 7 + colIdx;
+                          return (
+                            <DayCell
+                              key={key}
+                              dateKey={key}
+                              dayMeta={metaByDate.get(key)}
+                              list={byDate.get(key) ?? []}
+                              dayCount={dayEventsByDate.get(key)?.length ?? 0}
+                              habitCount={habitLogsByDate.get(key)?.length ?? 0}
+                              subCount={subsByDate.get(key)?.length ?? 0}
+                              inMonth={view === 'week' || parseIso(key).getMonth() === currentMonth}
+                              isToday={key === todayKey}
+                              isSelected={key === selected}
+                              isWeek={view === 'week'}
+                              idx={idx}
+                              totalCells={monthCells.length}
+                              onSelect={() => {
+                                setSelected(key);
+                                if (view === 'week' || parseIso(key).getMonth() !== currentMonth) {
+                                  setCursor(key);
+                                }
+                              }}
+                              onOpenItem={openItem}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+            <button
+              type="button"
+              aria-expanded={view === 'month'}
+              aria-label={view === 'month' ? t('calendar.collapseAria') : t('calendar.expandAria')}
+              onClick={() => setCalendarView(view === 'month' ? 'week' : 'month')}
+              className="mt-1 flex h-6 w-full items-center justify-center rounded-b-[10px] transition-colors active:bg-[var(--surface-2)] md:hidden"
+            >
+              <span className="h-[3.5px] w-9 rounded-full bg-[var(--line-strong)]" aria-hidden="true" />
+            </button>
           </div>
 
           {backlogOpen && (
@@ -796,7 +913,7 @@ export default function CalendarPage() {
 
           <DragOverlay>
             {activeItem ? (
-              <div className="rounded-[5px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11.5px] font-medium shadow-[var(--shadow-popover)]">
+              <div className="scale-[1.03] rounded-[6px] border border-[var(--accent-line)] bg-[var(--surface)] px-2.5 py-1 text-[11.5px] font-medium shadow-[var(--shadow-popover)]">
                 {activeItem.title}
               </div>
             ) : null}
@@ -873,6 +990,31 @@ export default function CalendarPage() {
                       : ev.kind === 'countup'
                         ? t('calendar.kindCountup')
                         : t('calendar.kindDay')}
+                  </span>
+                </button>
+              ))}
+            </Panel>
+          )}
+          {selectedSubs.length > 0 && (
+            <Panel className="divide-y divide-[var(--line-2)]">
+              {selectedSubs.map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => navigate('/subscriptions')}
+                  className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] transition-colors hover:bg-[var(--card-2)] active:bg-[var(--surface-2)]"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="grid size-5 shrink-0 place-items-center rounded-[6px] border border-[var(--line-2)] bg-[var(--surface-2)] text-[var(--fg)]"
+                    >
+                      <SubscriptionIcon sub={sub} className="size-[13px]" />
+                    </span>
+                    <span className="truncate font-medium text-[var(--fg)]">{sub.name}</span>
+                  </span>
+                  <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-[var(--muted)]">
+                    {formatSubAmount(sub.amount_cents, sub.currency)}/{t(SUB_CYCLE_SHORT_KEY[sub.cycle])}
                   </span>
                 </button>
               ))}

@@ -28,9 +28,17 @@ export function ThemeToggleButton({ className }: { className?: string }) {
       )}
     >
       {isDark ? (
-        <Sun className="size-[20px] md:size-4" />
+        <Sun
+          key="sun"
+          fill="color-mix(in srgb, currentColor 18%, transparent)"
+          className="theme-icon-enter size-[20px] md:size-4"
+        />
       ) : (
-        <Moon className="size-[20px] md:size-4" />
+        <Moon
+          key="moon"
+          fill="color-mix(in srgb, currentColor 18%, transparent)"
+          className="theme-icon-enter size-[20px] md:size-4"
+        />
       )}
     </button>
   );

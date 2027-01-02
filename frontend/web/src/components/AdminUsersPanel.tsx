@@ -241,7 +241,7 @@ export function AdminUsersPanel({ currentUserId }: { currentUserId?: string }) {
             />
             <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2 sm:flex sm:shrink-0 sm:items-center">
               <Select value={maxUses} onValueChange={setMaxUses}>
-                <SelectTrigger aria-label={t('users.maxUsesAria')} className="h-8 w-full sm:w-[92px] md:h-8">
+                <SelectTrigger aria-label={t('users.maxUsesAria')} className="h-8 w-full sm:w-auto sm:min-w-[104px] whitespace-nowrap md:h-8">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -252,7 +252,7 @@ export function AdminUsersPanel({ currentUserId }: { currentUserId?: string }) {
                 </SelectContent>
               </Select>
               <Select value={expiresDays} onValueChange={setExpiresDays}>
-                <SelectTrigger aria-label={t('users.ttlAria')} className="h-8 w-full sm:w-[104px] md:h-8">
+                <SelectTrigger aria-label={t('users.ttlAria')} className="h-8 w-full sm:w-auto sm:min-w-[116px] whitespace-nowrap md:h-8">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

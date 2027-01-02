@@ -11,14 +11,36 @@ import {
   type LanguageMode,
   type ResolvedLocale,
 } from '@today/shared';
-import { en } from '@/i18n/en';
 import { zh, type MessageKey } from '@/i18n/zh';
 import { api } from './api';
 import { consumeBootstrapped } from './bootstrap';
 
 export type { LanguageMode, MessageKey, ResolvedLocale };
 
-const DICTS: Record<ResolvedLocale, Record<MessageKey, string>> = { zh, en };
+let enDict: Record<MessageKey, string> | null = null;
+let enLoadPromise: Promise<Record<MessageKey, string>> | null = null;
+const dictListeners = new Set<() => void>();
+
+function notifyDictReady() {
+  dictListeners.forEach((fn) => fn());
+}
+
+function loadEnDict(): Promise<Record<MessageKey, string>> {
+  if (enDict) return Promise.resolve(enDict);
+  if (!enLoadPromise) {
+    enLoadPromise = import('@/i18n/en')
+      .then((mod) => {
+        enDict = mod.en;
+        notifyDictReady();
+        return mod.en;
+      })
+      .catch(() => {
+        enLoadPromise = null;
+        return zh;
+      });
+  }
+  return enLoadPromise;
+}
 
 type Params = Record<string, string | number>;
 
@@ -69,7 +91,8 @@ export function getCurrentLanguageMode(): LanguageMode {
 
 export function translate(key: MessageKey, params?: Params, locale?: ResolvedLocale): string {
   const active = locale ?? currentLocale;
-  const template = DICTS[active][key] ?? DICTS.zh[key] ?? key;
+  const dict = active === 'en' ? (enDict ?? zh) : zh;
+  const template = dict[key] ?? zh[key] ?? key;
   return interpolate(template, params);
 }
 
@@ -77,6 +100,9 @@ export function setAppLanguage(mode: LanguageMode, opts?: { persist?: boolean; s
   mutationSeq += 1;
   currentMode = mode;
   currentLocale = resolveLocale(mode);
+  if (currentLocale === 'en' && !enDict) {
+    void loadEnDict();
+  }
   applyHtmlLang(currentLocale);
   if (opts?.persist !== false) {
     writeStoredMode(mode);
@@ -142,6 +168,20 @@ export function I18nProvider({
   });
 
   const locale = useMemo(() => resolveLocale(mode), [mode]);
+  const [dictRev, setDictRev] = useState(() => (enDict ? 1 : 0));
+
+  useEffect(() => {
+    const onReady = () => setDictRev((n) => n + 1);
+    dictListeners.add(onReady);
+    if (locale === 'en' && !enDict) {
+      void loadEnDict();
+    } else if (enDict) {
+      setDictRev((n) => (n === 0 ? 1 : n));
+    }
+    return () => {
+      dictListeners.delete(onReady);
+    };
+  }, [locale]);
 
   useEffect(() => {
     currentMode = mode;
@@ -196,7 +236,8 @@ export function I18nProvider({
 
   const t = useCallback(
     (key: MessageKey, params?: Params) => translate(key, params, locale),
-    [locale],
+    // dictRev triggers re-creation once the lazy English chunk finishes loading.
+    [locale, dictRev],
   );
 
   const value = useMemo<I18nContextValue>(

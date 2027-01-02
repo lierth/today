@@ -4,14 +4,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Item } from '@today/shared';
 import { ItemRow } from './ItemRow';
 
-const hapticSpy = vi.fn();
+const { hapticSpy, isMobileState } = vi.hoisted(() => ({
+  hapticSpy: vi.fn(),
+  isMobileState: { value: true },
+}));
 
 vi.mock('@/lib/haptics', () => ({
   haptic: (kind?: string) => hapticSpy(kind),
 }));
 
 vi.mock('@/lib/useIsMobile', () => ({
-  useIsMobile: () => true,
+  useIsMobile: () => isMobileState.value,
 }));
 
 vi.mock('@/lib/queries', () => ({
@@ -57,6 +60,7 @@ function renderRow(overrides: Partial<React.ComponentProps<typeof ItemRow>> = {}
 describe('ItemRow mobile swipe gestures', () => {
   afterEach(() => {
     hapticSpy.mockClear();
+    isMobileState.value = true;
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
   });
 
@@ -104,5 +108,47 @@ describe('ItemRow mobile swipe gestures', () => {
       window.dispatchEvent(new Event('scroll'));
     });
     expect(row.style.transform).toBe('');
+  });
+
+  it('shows skip-once left-swipe action for recurring items and triggers onToggleCancelled', () => {
+    const onToggleCancelled = vi.fn();
+    const { container } = renderRow({
+      item: { ...SAMPLE_ITEM, id: 'rec-1', title: '每周复盘', rrule: 'FREQ=WEEKLY' },
+      onMoveTomorrow: undefined,
+      onToggleCancelled,
+    });
+    const row = container.querySelector('[data-item="rec-1"]') as HTMLElement;
+
+    fireEvent.touchStart(row, { touches: [{ clientX: 220, clientY: 120 }] });
+    fireEvent.touchMove(row, { touches: [{ clientX: 150, clientY: 120 }] });
+    fireEvent.touchEnd(row);
+
+    expect(row.style.transform).toBe('translate3d(-132px, 0, 0)');
+    const skipBtn = container.querySelector('[data-swipe-action="skip-once"]') as HTMLButtonElement;
+    expect(skipBtn).toBeTruthy();
+    expect(skipBtn.textContent).toContain('跳过本次');
+
+    fireEvent.click(skipBtn);
+    expect(onToggleCancelled).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows skip-occurrence wording for recurring items in desktop menu', async () => {
+    isMobileState.value = false;
+    const onToggleCancelled = vi.fn();
+    renderRow({
+      item: { ...SAMPLE_ITEM, id: 'rec-2', title: '晨跑', series_id: 'ser-1' },
+      onMoveTomorrow: undefined,
+      onToggleCancelled,
+    });
+
+    const moreBtn = screen.getByRole('button', { name: '更多操作：晨跑' });
+    fireEvent.pointerDown(moreBtn, { button: 0, ctrlKey: false });
+    fireEvent.click(moreBtn);
+
+    const skipMenuItem = await screen.findByRole('menuitem', { name: '仅跳过本次' });
+    expect(skipMenuItem).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: '放弃' })).toBeNull();
+    fireEvent.click(skipMenuItem);
+    expect(onToggleCancelled).toHaveBeenCalledTimes(1);
   });
 });

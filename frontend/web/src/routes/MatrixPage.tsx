@@ -14,10 +14,11 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { ArrowRightLeft, ChevronLeft, ChevronRight, GripVertical, LayoutGrid, Plus } from 'lucide-react';
+import { ArrowRightLeft, ChevronRight, GripVertical, LayoutGrid, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Item, MatrixPayload, QuadrantKey } from '@today/shared';
 import { api, formatUserError } from '@/lib/api';
+import { haptic } from '@/lib/haptics';
 import { translate, useI18n } from '@/lib/i18n';
 import { isoDate, tomorrow } from '@/lib/schedule';
 import { buildQuickCreateFields } from '@/lib/useParsedTitle';
@@ -170,21 +171,15 @@ function MatrixCard({
         onContextMenu?.(e, item);
       }}
       className={cn(
-        'group/card flex items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--card-2)]/70 px-2.5 py-2 transition-[border-color,background-color,box-shadow] duration-[180ms] ease-[var(--ease-out)]',
+        'group/card flex items-center gap-2 rounded-[6px] px-1.5 py-2 transition-colors duration-[160ms] ease-[var(--ease-out)]',
         isDragging && 'opacity-35',
-        !isDragging &&
-          'hover:border-[var(--line-strong)] hover:bg-[var(--surface)] hover:shadow-[0_2px_8px_rgba(0,0,0,0.05)]',
+        !isDragging && 'hover:bg-[var(--surface-2)]/70',
       )}
     >
-      <span
-        aria-hidden="true"
-        className="h-4 w-[2.5px] shrink-0 rounded-full opacity-80"
-        style={{ backgroundColor: QUADRANT_META[currentQuad].colorVar }}
-      />
       <button
         type="button"
         aria-label={t('matrix.dragAria', { title: item.title })}
-        className="-ml-0.5 shrink-0 touch-none text-[var(--faint)] transition-colors hover:text-[var(--fg-2)]"
+        className="-ml-0.5 grid min-h-6 min-w-6 shrink-0 touch-none place-items-center text-[var(--faint)] transition-colors hover:text-[var(--fg-2)]"
         {...attributes}
         {...listeners}
       >
@@ -301,7 +296,7 @@ function QuadrantCell({
       ref={setNodeRef}
       aria-label={meta.label}
       className={cn(
-        'matrix-quad group relative flex min-h-[200px] flex-col overflow-hidden transition-[background-color,box-shadow,border-color] duration-[220ms] ease-[var(--ease-out)]',
+        'matrix-quad group relative flex min-h-[200px] flex-col overflow-hidden transition-[background-color,box-shadow,border-color] duration-[220ms] ease-[var(--ease-out)] md:min-h-0',
         `matrix-quad-${quad}`,
         isOver && 'quad-drop-active',
         className,
@@ -316,7 +311,7 @@ function QuadrantCell({
       }
     >
       <header
-        className="relative z-10 flex items-center justify-between gap-2 border-b border-[var(--line-2)] px-4 py-2.5 sm:px-5 sm:py-3"
+        className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line-2)] px-4 py-2.5 sm:px-5 sm:py-3"
         style={{ backgroundColor: meta.softVar }}
       >
         <div className="flex min-w-0 items-center gap-2">
@@ -354,7 +349,7 @@ function QuadrantCell({
         </button>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col p-3.5 sm:p-4">
+      <div className="flex min-h-0 flex-1 flex-col px-3.5 pt-2 pb-3 sm:px-4 sm:pt-2.5 sm:pb-3.5">
 
       <Collapsible open={composing} className="relative z-10">
         <form onSubmit={submit} className="mb-3 flex items-center gap-1.5">
@@ -391,7 +386,7 @@ function QuadrantCell({
       </Collapsible>
 
       <div
-        className="relative z-10 flex flex-1 flex-col gap-2 overflow-y-auto"
+        className="relative z-10 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain"
         onClick={(e) => {
           if (e.target === e.currentTarget && items.length === 0 && !composing) {
             openComposer();
@@ -410,11 +405,11 @@ function QuadrantCell({
             </button>
           </div>
         ) : useTimeGroups ? (
-          <div className="space-y-2.5">
+          <div className="shrink-0 space-y-2.5">
             {timeGroups.map((grp) => {
               const collapsed = Boolean(collapsedGroups[grp.key]);
               return (
-                <div key={grp.key} className="space-y-1.5">
+                <div key={grp.key} className="shrink-0 space-y-1.5">
                   <button
                     type="button"
                     aria-expanded={!collapsed}
@@ -434,7 +429,7 @@ function QuadrantCell({
                     </span>
                   </button>
                   {!collapsed && (
-                    <div className="flex flex-col gap-1.5">
+                    <div className="divide-y divide-[var(--line-2)]">
                       {grp.items.map((item) => (
                         <MatrixCard
                           key={item.id}
@@ -455,19 +450,21 @@ function QuadrantCell({
             })}
           </div>
         ) : (
-          items.map((item) => (
-            <MatrixCard
-              key={item.id}
-              item={item}
-              currentQuad={quad}
-              onOpen={() => onOpen(item.id)}
-              onToggle={(done) => onToggle(item, done)}
-              onMove={(target) => onMove(item, target)}
-              onContextMenu={onContextMenu}
-              onLongPress={onLongPress}
-              busy={busyFor(item)}
-            />
-          ))
+          <div className="shrink-0 divide-y divide-[var(--line-2)]">
+            {items.map((item) => (
+              <MatrixCard
+                key={item.id}
+                item={item}
+                currentQuad={quad}
+                onOpen={() => onOpen(item.id)}
+                onToggle={(done) => onToggle(item, done)}
+                onMove={(target) => onMove(item, target)}
+                onContextMenu={onContextMenu}
+                onLongPress={onLongPress}
+                busy={busyFor(item)}
+              />
+            ))}
+          </div>
         )}
       </div>
       </div>
@@ -475,11 +472,11 @@ function QuadrantCell({
   );
 }
 
-export default function MatrixPage() {
+export default function MatrixPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const [includeDone, setIncludeDone] = useState(false);
   const [categoryId, setCategoryId] = useState('');
-  const [mobileMode, setMobileMode] = useState<'overview' | QuadrantKey>('overview');
+  const [activeQuad, setActiveQuad] = useState<QuadrantKey>('q1');
   const [activeItem, setActiveItem] = useState<Item | null>(null);
   const [ctxMenu, setCtxMenu] = useState<ItemContextMenuState | null>(null);
   const [actionSheetItem, setActionSheetItem] = useState<Item | null>(null);
@@ -619,41 +616,72 @@ export default function MatrixPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        title={t('nav.matrix')}
-        icon={<LayoutGrid className="size-5" />}
-        bordered={false}
-        actions={
-          <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:justify-end">
-            <Select
-              value={categoryId || '__all__'}
-              onValueChange={(v) => setCategoryId(v === '__all__' ? '' : v)}
-            >
-              <SelectTrigger className="h-9 w-[122px] bg-[var(--surface)] text-[13px] md:h-8 md:w-[124px] md:text-[12.5px]">
-                <SelectValue placeholder={t('matrix.allCategories')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">{t('matrix.allCategories')}</SelectItem>
-                {(categories.data ?? []).map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+      {!embedded ? (
+        <PageHeader
+          title={t('nav.matrix')}
+          icon={<LayoutGrid className="size-5" />}
+          bordered={false}
+          actions={
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:justify-end">
+              <Select
+                value={categoryId || '__all__'}
+                onValueChange={(v) => setCategoryId(v === '__all__' ? '' : v)}
+              >
+                <SelectTrigger className="h-9 w-[122px] bg-[var(--surface)] text-[13px] md:h-8 md:w-[124px] md:text-[12.5px]">
+                  <SelectValue placeholder={t('matrix.allCategories')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">{t('matrix.allCategories')}</SelectItem>
+                  {(categories.data ?? []).map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-            <SegmentedTabs
-              ariaLabel={t('matrix.showDoneAria')}
-              value={includeDone ? 'all' : 'open'}
-              onChange={(v) => setIncludeDone(v === 'all')}
-              options={[
-                { value: 'open', label: t('matrix.filterOpen') },
-                { value: 'all', label: t('matrix.filterAll') },
-              ]}
-            />
-          </div>
-        }
-      />
+              <SegmentedTabs
+                ariaLabel={t('matrix.showDoneAria')}
+                value={includeDone ? 'all' : 'open'}
+                onChange={(v) => setIncludeDone(v === 'all')}
+                options={[
+                  { value: 'open', label: t('matrix.filterOpen') },
+                  { value: 'all', label: t('matrix.filterAll') },
+                ]}
+              />
+            </div>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Select
+            value={categoryId || '__all__'}
+            onValueChange={(v) => setCategoryId(v === '__all__' ? '' : v)}
+          >
+            <SelectTrigger className="h-8 w-[124px] bg-[var(--surface)] text-[12.5px]">
+              <SelectValue placeholder={t('matrix.allCategories')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">{t('matrix.allCategories')}</SelectItem>
+              {(categories.data ?? []).map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <SegmentedTabs
+            ariaLabel={t('matrix.showDoneAria')}
+            value={includeDone ? 'all' : 'open'}
+            onChange={(v) => setIncludeDone(v === 'all')}
+            options={[
+              { value: 'open', label: t('matrix.filterOpen') },
+              { value: 'all', label: t('matrix.filterAll') },
+            ]}
+          />
+        </div>
+      )}
 
       {matrix.isPending && !data ? (
         <div className="grid gap-4 md:grid-cols-2" role="status" aria-label={t('matrix.loadingAria')}>
@@ -686,134 +714,96 @@ export default function MatrixPage() {
       ) : (
         <>
           <div className="md:hidden">
-            {mobileMode === 'overview' ? (
-              <div
-                key={`overview-${includeDone}-${categoryId}`}
-                className="panel-stage grid grid-cols-2 gap-2.5"
-              >
-                {QUADRANT_ORDER.map((q) => {
-                  const m = QUADRANT_META[q];
-                  const list = buckets[q];
-                  return (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => setMobileMode(q)}
-                      className={cn(
-                        'matrix-quad group relative flex min-h-[132px] flex-col items-start overflow-hidden text-left transition-transform duration-[150ms] ease-[var(--ease-out)] active:scale-[0.97]',
-                        `matrix-quad-${q}`,
-                      )}
-                    >
-                      <div
-                        className="relative z-10 flex w-full items-center justify-between gap-1.5 border-b border-[var(--line-2)] px-3 py-2"
-                        style={{ backgroundColor: m.softVar }}
-                      >
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <QuadAccentBar colorVar={m.colorVar} />
-                          <span
-                            className="truncate text-[12.5px] font-semibold"
-                            style={{ color: m.colorVar }}
-                          >
-                            {m.shortLabel}
-                          </span>
-                        </div>
-                        {list.length > 0 && (
-                          <span
-                            className="shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10.5px] leading-none font-semibold tabular-nums"
-                            style={{
-                              color: m.colorVar,
-                              backgroundColor: 'color-mix(in srgb, var(--surface) 75%, transparent)',
-                            }}
-                          >
-                            {list.length}
-                          </span>
-                        )}
-                      </div>
-                      <div className="w-full flex-1 p-3">
-
-                      {list.length > 0 && (
-                        <ul className="relative z-10 mt-3 w-full space-y-1.5">
-                          {list.slice(0, 3).map((item) => (
-                            <li
-                              key={item.id}
-                              className={cn(
-                                'flex items-center gap-1.5 text-[12px] leading-snug',
-                                item.status === 'done'
-                                  ? 'text-[var(--muted)] line-through'
-                                  : 'text-[var(--fg-2)]',
-                              )}
-                            >
-                              <span
-                                className="size-1.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: m.colorVar }}
-                              />
-                              <span className="truncate">{item.title}</span>
-                            </li>
-                          ))}
-                          {list.length > 3 && (
-                            <li className="pl-3 text-[11px] font-medium text-[var(--muted)]">
-                              {t('matrix.moreCount', { count: list.length - 3 })}
-                            </li>
+            {(() => {
+              const totalCount = QUADRANT_ORDER.reduce((sum, q) => sum + buckets[q].length, 0);
+              return (
+                <>
+                  <div
+                    role="group"
+                    aria-label={t('nav.matrix')}
+                    className="grid grid-cols-2 gap-2"
+                  >
+                    {QUADRANT_ORDER.map((q) => {
+                      const m = QUADRANT_META[q];
+                      const count = buckets[q].length;
+                      const selected = activeQuad === q;
+                      const ratio = totalCount > 0 ? Math.round((count / totalCount) * 100) : 0;
+                      return (
+                        <button
+                          key={q}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => {
+                            if (activeQuad === q) return;
+                            haptic('light');
+                            setActiveQuad(q);
+                          }}
+                          className={cn(
+                            'flex min-h-[68px] flex-col justify-between rounded-[12px] border px-3 py-2.5 text-left transition-[background-color,border-color,box-shadow,transform] duration-[180ms] ease-[var(--ease-out)] active:scale-[0.98]',
+                            selected
+                              ? 'shadow-[var(--shadow-thumb)]'
+                              : 'border-[var(--line)] bg-[var(--surface)] active:bg-[var(--surface-2)]',
                           )}
-                        </ul>
-                      )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div key={mobileMode} className="panel-stage space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMobileMode('overview')}
-                    className="inline-flex h-9 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--fg)] active:bg-[var(--surface-2)]"
-                  >
-                    <ChevronLeft className="size-4" />
-                    {t('nav.matrix')}
-                  </button>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <QuadAccentBar colorVar={QUADRANT_META[mobileMode].colorVar} />
-                    <span className="truncate text-[14px] font-semibold text-[var(--fg)]">
-                      {QUADRANT_META[mobileMode].label}
-                    </span>
-                  </div>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="outline"
-                    aria-label={t('matrix.addToCurrent')}
-                    onClick={() => {
-                      const addBtn = document.querySelector<HTMLButtonElement>(
-                        `[aria-label="${t('matrix.addInputAria', { label: QUADRANT_META[mobileMode].label })}"]`,
+                          style={
+                            selected
+                              ? {
+                                  backgroundColor: m.softVar,
+                                  borderColor: `color-mix(in srgb, ${m.colorVar} 45%, transparent)`,
+                                }
+                              : undefined
+                          }
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <QuadAccentBar colorVar={m.colorVar} />
+                              <span
+                                className="truncate text-[12.5px] font-semibold"
+                                style={{ color: selected ? m.colorVar : 'var(--fg)' }}
+                              >
+                                {m.shortLabel}
+                              </span>
+                            </span>
+                            <span
+                              className="shrink-0 font-mono text-[17px] leading-none font-bold tabular-nums"
+                              style={{ color: selected ? m.colorVar : 'var(--fg)' }}
+                            >
+                              {count}
+                            </span>
+                          </div>
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
+                            <div
+                              className="h-full rounded-full transition-[width] duration-[260ms] ease-[var(--ease-out)]"
+                              style={{
+                                width: `${ratio}%`,
+                                backgroundColor: m.colorVar,
+                              }}
+                            />
+                          </div>
+                        </button>
                       );
-                      addBtn?.click();
-                    }}
-                  >
-                    <Plus className="size-4" />
-                  </Button>
-                </div>
+                    })}
+                  </div>
 
-                <div className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--surface)]">
-                  <QuadrantCell
-                    quad={mobileMode}
-                    items={buckets[mobileMode]}
-                    todayKey={todayKey}
-                    onAdd={handleAdd}
-                    onOpen={openItem}
-                    onToggle={handleToggleItem}
-                    onMove={(item, target) => void moveItemToQuad(item, target)}
-                    onContextMenu={(e, item) => {
-                      e.preventDefault();
-                      setCtxMenu({ item, x: e.clientX, y: e.clientY });
-                    }}
-                    onLongPress={(item) => setActionSheetItem(item)}
-                    busyFor={(item) => Boolean(actions(item, () => openItem(item.id)).busy)}
-                  />
-                </div>
-              </div>
-            )}
+                  <div key={activeQuad} className="panel-stage mt-3">
+                    <QuadrantCell
+                      quad={activeQuad}
+                      items={buckets[activeQuad]}
+                      todayKey={todayKey}
+                      onAdd={handleAdd}
+                      onOpen={openItem}
+                      onToggle={handleToggleItem}
+                      onMove={(item, target) => void moveItemToQuad(item, target)}
+                      onContextMenu={(e, item) => {
+                        e.preventDefault();
+                        setCtxMenu({ item, x: e.clientX, y: e.clientY });
+                      }}
+                      onLongPress={(item) => setActionSheetItem(item)}
+                      busyFor={(item) => Boolean(actions(item, () => openItem(item.id)).busy)}
+                    />
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           <div className="hidden md:block">
@@ -823,7 +813,11 @@ export default function MatrixPage() {
               onDragStart={handleDragStart}
               onDragEnd={(e) => void handleDragEnd(e)}
             >
-              <div key={`${includeDone}-${categoryId}`} className="matrix-grid panel-stage">
+              <div
+                key={`${includeDone}-${categoryId}`}
+                className="matrix-grid panel-stage"
+                style={{ '--matrix-chrome-h': embedded ? '176px' : '136px' } as React.CSSProperties}
+              >
                 {QUADRANT_ORDER.map((q, idx) => (
                   <QuadrantCell
                     key={q}

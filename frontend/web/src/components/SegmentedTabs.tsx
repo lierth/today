@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { haptic } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
 export interface SegmentedOption<T extends string> {
@@ -8,8 +9,8 @@ export interface SegmentedOption<T extends string> {
 }
 
 /**
- * Tactile segmented tabs with a GPU-sliding ink indicator (translate3d + width).
- * Skips transition on the first measurement to prevent initial slide jitter.
+ * Tactile segmented tabs with a GPU-sliding ink indicator (translate3d + width),
+ * roving keyboard navigation, and ResizeObserver tracking for sidebar collapses.
  */
 export function SegmentedTabs<T extends string>({
   value,
@@ -35,7 +36,7 @@ export function SegmentedTabs<T extends string>({
   });
   const [animate, setAnimate] = useState(false);
 
-  const measure = () => {
+  const measure = useCallback(() => {
     const container = containerRef.current;
     const btn = btnRefs.current[value];
     if (!container || !btn) return;
@@ -44,21 +45,50 @@ export function SegmentedTabs<T extends string>({
       w: btn.offsetWidth,
       ready: true,
     });
-  };
+  }, [value]);
 
   useLayoutEffect(() => {
     measure();
-  }, [value, options.length]);
+  }, [measure, options.length]);
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setAnimate(true));
     const onResize = () => measure();
     window.addEventListener('resize', onResize);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver === 'function' && containerRef.current) {
+      ro = new ResizeObserver(() => measure());
+      ro.observe(containerRef.current);
+    }
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
+      ro?.disconnect();
     };
-  }, [value, options.length]);
+  }, [measure, options.length]);
+
+  const selectOption = (next: T, focusBtn = false) => {
+    if (next !== value) {
+      haptic('light');
+      onChange(next);
+    }
+    if (focusBtn) {
+      btnRefs.current[next]?.focus();
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    if (options.length === 0) return;
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % options.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + options.length) % options.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = options.length - 1;
+    if (nextIdx < 0) return;
+    e.preventDefault();
+    const nextOpt = options[nextIdx];
+    if (nextOpt) selectOption(nextOpt.value, true);
+  };
 
   return (
     <div
@@ -84,7 +114,7 @@ export function SegmentedTabs<T extends string>({
           }}
         />
       )}
-      {options.map((opt) => {
+      {options.map((opt, idx) => {
         const active = opt.value === value;
         return (
           <button
@@ -94,8 +124,10 @@ export function SegmentedTabs<T extends string>({
             }}
             type="button"
             role="tab"
+            tabIndex={active ? 0 : -1}
             aria-selected={active}
-            onClick={() => onChange(opt.value)}
+            onClick={() => selectOption(opt.value)}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
               'relative z-10 inline-flex min-h-[30px] items-center justify-center gap-1.5 rounded-[8px] px-3.5 text-[13px] whitespace-nowrap transition-colors md:min-h-[26px] md:rounded-[6px] md:px-3 md:text-[12.5px]',
               fullWidth && 'flex-1',

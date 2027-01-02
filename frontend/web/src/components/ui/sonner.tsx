@@ -15,9 +15,9 @@ const Toaster = (props: ToasterProps) => {
   return (
     <Sonner
       position="top-center"
-      offset={{ top: 'calc(env(safe-area-inset-top) + 12px)' }}
+      offset={{ top: 'calc(var(--desktop-top-offset) + 12px)' }}
       mobileOffset={{
-        top: 'calc(env(safe-area-inset-top) + 10px)',
+        top: 'calc(var(--mobile-safe-top) + 10px)',
         left: 'max(16px, env(safe-area-inset-left))',
         right: 'max(16px, env(safe-area-inset-right))',
       }}

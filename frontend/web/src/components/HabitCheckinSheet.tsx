@@ -16,8 +16,7 @@ import { notifyMacHostDataChanged } from './PushSettings';
 import { Button } from './ui/button';
 import { DatePicker } from './ui/date-picker';
 import { Input } from './ui/input';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
+import { ResponsiveModal } from './ui/responsive-modal';
 import { cn } from '@/lib/utils';
 
 interface EntryDraft {
@@ -412,46 +411,22 @@ export function HabitCheckinSheet({
     </div>
   ) : null;
 
-  if (isMobile) {
-    return (
-      <Sheet
-        open={open}
-        onOpenChange={(next) => {
-          if (next) onOpenChange(true);
-          else dismiss();
-        }}
-      >
-        <SheetContent
-          side="bottom"
-          showCloseButton={false}
-          onOpenAutoFocus={(e) => {
-            if (!window.matchMedia?.('(pointer: fine)').matches) e.preventDefault();
-          }}
-          className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden bg-[var(--bg)] p-0"
-        >
-          <SheetHeader className="shrink-0 border-b border-[var(--line-2)] px-4 pt-1 pb-2.5">
-            <SheetTitle className="text-center text-[15px] font-semibold">
-              {habit ? t('habits.checkinTitle', { name: habit.name }) : t('habits.checkinLabel')}
-            </SheetTitle>
-            <SheetDescription className="sr-only">{t('habits.checkinDesc')}</SheetDescription>
-          </SheetHeader>
-          {body}
-        </SheetContent>
-      </Sheet>
-    );
-  }
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[84dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[440px]">
-        <DialogHeader className="shrink-0 border-b border-[var(--line-2)] px-4 py-3">
-          <DialogTitle className="text-[15px]">
-            {habit ? t('habits.checkinTitle', { name: habit.name }) : t('habits.checkinLabel')}
-          </DialogTitle>
-          <DialogDescription className="sr-only">{t('habits.checkinDesc')}</DialogDescription>
-        </DialogHeader>
-        {body}
-      </DialogContent>
-    </Dialog>
+    <ResponsiveModal
+      open={open}
+      onOpenChange={onOpenChange}
+      onMobileOpenChange={(next) => {
+        if (next) onOpenChange(true);
+        else dismiss();
+      }}
+      title={habit ? t('habits.checkinTitle', { name: habit.name }) : t('habits.checkinLabel')}
+      description={t('habits.checkinDesc')}
+      onOpenAutoFocus={(e) => {
+        if (!window.matchMedia?.('(pointer: fine)').matches) e.preventDefault();
+      }}
+      desktopContentClassName="max-h-[84dvh] sm:max-w-[440px]"
+    >
+      {body}
+    </ResponsiveModal>
   );
 }

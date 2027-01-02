@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './dialog';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from './sheet';
@@ -28,6 +28,74 @@ describe('Sheet bottom depth effect', () => {
     expect(document.documentElement.dataset['sheetDepth']).toBeUndefined();
 
     unmount();
+  });
+
+  it('keeps data-sheet-depth open, isolates parent drag, and lets touch events bubble to document', () => {
+    const docTouchStart = vi.fn();
+    const docTouchMove = vi.fn();
+    document.addEventListener('touchstart', docTouchStart);
+    document.addEventListener('touchmove', docTouchMove);
+
+    const view = (childOpen: boolean) => (
+      <Sheet open>
+        <SheetContent side="bottom" data-testid="parent-sheet">
+          <SheetTitle>父面板</SheetTitle>
+          <SheetDescription className="sr-only">父面板</SheetDescription>
+          <Sheet open={childOpen}>
+            <SheetContent side="bottom" data-testid="child-sheet">
+              <SheetTitle>子面板</SheetTitle>
+              <SheetDescription className="sr-only">子面板</SheetDescription>
+              <button type="button">图标项</button>
+            </SheetContent>
+          </Sheet>
+        </SheetContent>
+      </Sheet>
+    );
+
+    const { rerender, unmount } = render(view(true));
+    try {
+      expect(document.documentElement.dataset['sheetDepth']).toBe('open');
+
+      const parentSheet = screen.getByTestId('parent-sheet');
+      const childBtn = screen.getByRole('button', { name: '图标项' });
+
+      // (a) Child sheet drag must not trigger drag state or transform on parent sheet.
+      fireEvent.touchStart(childBtn, {
+        touches: [{ clientX: 20, clientY: 20 }],
+        changedTouches: [{ clientX: 20, clientY: 20 }],
+      });
+      fireEvent.touchMove(childBtn, {
+        touches: [{ clientX: 20, clientY: 140 }],
+        changedTouches: [{ clientX: 20, clientY: 140 }],
+      });
+      expect(parentSheet.getAttribute('data-dragging')).toBeNull();
+      expect(parentSheet.style.transform).toBe('');
+      expect(screen.getByTestId('child-sheet').getAttribute('data-dragging')).toBe('true');
+
+      // (b) Native touchstart/touchmove on both child and parent sheets still bubble to document.
+      expect(docTouchStart).toHaveBeenCalledTimes(1);
+      expect(docTouchMove).toHaveBeenCalledTimes(1);
+
+      fireEvent.touchStart(parentSheet, {
+        touches: [{ clientX: 20, clientY: 20 }],
+        changedTouches: [{ clientX: 20, clientY: 20 }],
+      });
+      fireEvent.touchMove(parentSheet, {
+        touches: [{ clientX: 20, clientY: 140 }],
+        changedTouches: [{ clientX: 20, clientY: 140 }],
+      });
+      expect(docTouchStart).toHaveBeenCalledTimes(2);
+      expect(docTouchMove).toHaveBeenCalledTimes(2);
+
+      rerender(view(false));
+      expect(document.documentElement.dataset['sheetDepth']).toBe('open');
+
+      unmount();
+      expect(document.documentElement.dataset['sheetDepth']).toBeUndefined();
+    } finally {
+      document.removeEventListener('touchstart', docTouchStart);
+      document.removeEventListener('touchmove', docTouchMove);
+    }
   });
 });
 

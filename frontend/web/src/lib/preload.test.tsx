@@ -17,6 +17,14 @@ vi.mock('./api', () => ({
     today: vi.fn(async () => ({ items: [] })),
     matrix: vi.fn(async () => ({ q1: [], q2: [], q3: [], q4: [] })),
     calendar: vi.fn(async () => ({ days: [] })),
+    timeline: vi.fn(async () => ({
+      today: '2027-01-02',
+      from: '2027-01-01',
+      to: '2027-12-31',
+      earliest_year: 2027,
+      almanac: [],
+      task_days: [],
+    })),
     inbox: vi.fn(async () => ({ items: [] })),
     upcoming: vi.fn(async () => ({ days: [] })),
     history: vi.fn(async () => ({ groups: [] })),
@@ -128,12 +136,12 @@ describe('preloadRoute & scheduleIdlePreload', () => {
     const spy = vi.spyOn(client, 'prefetchQuery');
 
     const cleanup1 = scheduleIdlePreload(client, '/');
-    const cleanup2 = scheduleIdlePreload(client, '/calendar');
+    const cleanup2 = scheduleIdlePreload(client, '/plan');
 
     vi.advanceTimersByTime(1000);
     const keys = spy.mock.calls.map((c) => JSON.stringify(c[0].queryKey));
     expect(keys).not.toContain(JSON.stringify(['today']));
-    expect(spy.mock.calls.some((c) => c[0].queryKey[0] === 'calendar')).toBe(true);
+    expect(spy.mock.calls.some((c) => c[0].queryKey[0] === 'timeline')).toBe(true);
     expect(keys).toContain(JSON.stringify(['habits']));
     expect(keys).toContain(JSON.stringify(['days']));
     expect(keys).toContain(JSON.stringify(['settings']));
@@ -163,19 +171,15 @@ describe('preloadRoute & scheduleIdlePreload', () => {
     );
 
     prefetchSpy.mockClear();
+    historyPreloadSpy.mockClear();
     preloadMoreSheetRoutes(client);
-    expect(historyPreloadSpy).toHaveBeenCalled();
     expect(trashPreloadSpy).toHaveBeenCalled();
     expect(searchPreloadSpy).toHaveBeenCalled();
     const prefetchedKeys = prefetchSpy.mock.calls.map((c) => JSON.stringify(c[0].queryKey));
-    expect(prefetchedKeys).toContain(JSON.stringify(['matrix', false, '']));
-    expect(prefetchedKeys).toContain(JSON.stringify(['inbox']));
-    expect(prefetchedKeys).toContain(JSON.stringify(['upcoming']));
-    expect(prefetchedKeys).toContain(JSON.stringify(['history']));
-    expect(prefetchedKeys).toContain(JSON.stringify(['stats', 'week', '']));
     expect(prefetchedKeys).toContain(JSON.stringify(['categories']));
     expect(prefetchedKeys).toContain(JSON.stringify(['tags']));
     expect(prefetchedKeys).toContain(JSON.stringify(['trash']));
     expect(prefetchedKeys).toContain(JSON.stringify(['settings']));
+    expect(historyPreloadSpy).not.toHaveBeenCalled();
   });
 });

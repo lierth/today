@@ -27,6 +27,7 @@ vi.mock('@/lib/queries', () => ({
   },
   usePatchItem: () => ({ mutateAsync, isPending: false }),
   useDeleteItem: () => ({ mutate: vi.fn(), isPending: false }),
+  useSetItemStatus: () => ({ mutate: vi.fn(), isPending: false }),
   useStartFocus: () => ({ mutate: vi.fn(), isPending: false }),
   useTags: () => ({ data: [] }),
   useRefreshLists: () => async () => {},

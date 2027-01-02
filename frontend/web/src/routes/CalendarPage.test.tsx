@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -18,6 +18,19 @@ vi.mock('@/lib/api', async (importOriginal) => {
       }),
       inbox: async () => ({ items: [] }),
       days: async () => ({ today: '2027-01-01', events: [] }),
+      subscriptions: async () => ({
+        today: '2027-01-01',
+        subscriptions: [],
+        summary: {
+          active_count: 0,
+          due_soon_count: 0,
+          monthly_cny_cents: 0,
+          yearly_cny_cents: 0,
+          due_30d_cny_cents: 0,
+          due_30d_count: 0,
+          next_due: null,
+        },
+      }),
       habitTimeline: async () => ({ logs: [] }),
       calendar: async () => ({
         days: [
@@ -55,6 +68,10 @@ vi.mock('@/lib/api', async (importOriginal) => {
 });
 
 describe('CalendarPage almanac annotations', () => {
+  beforeEach(() => {
+    window.sessionStorage.removeItem('today-calendar-view');
+  });
+
   it('shows holiday off/work pills, prioritizes festival > solar term > lunar day, and displays selected day details', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -70,10 +87,59 @@ describe('CalendarPage almanac annotations', () => {
     expect(screen.getAllByText('班').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('小寒')).toBeTruthy();
     expect(screen.getByText('廿七')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /2027-01-01/ }));
     expect(screen.getByText('元旦节 · 休')).toBeTruthy();
     expect(screen.getByText('农历冬月廿四')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /2027-01-05/ }));
     expect(await screen.findByText('农历冬月廿八')).toBeTruthy();
+  });
+
+  it('collapses smoothly to the selected date week row and expands back to full month', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CalendarPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const targetDayBtn = await screen.findByRole('button', { name: /2027-01-05/ });
+    fireEvent.click(targetDayBtn);
+
+    const collapseBtn = screen.getByRole('button', { name: '折叠为本周视图' });
+    expect(collapseBtn.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(collapseBtn);
+
+    const expandBtn = screen.getByRole('button', { name: '展开完整月视图' });
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(window.sessionStorage.getItem('today-calendar-view')).toBe('week');
+
+    const rowgroup = screen.getByRole('grid').querySelector('[role="rowgroup"]');
+    expect(rowgroup).not.toBeNull();
+    const rowWrappers = Array.from(rowgroup!.children);
+    expect(rowWrappers.length).toBeGreaterThanOrEqual(5);
+
+    const activeWrapper = rowWrappers.find((el) => el.contains(targetDayBtn));
+    expect(activeWrapper).toBeTruthy();
+    expect(activeWrapper?.getAttribute('aria-hidden')).toBeNull();
+    expect(activeWrapper?.className).toContain('grid-rows-[1fr]');
+
+    for (const wrapper of rowWrappers) {
+      if (wrapper === activeWrapper) continue;
+      expect(wrapper.getAttribute('aria-hidden')).toBe('true');
+      expect(wrapper.className).toContain('grid-rows-[0fr]');
+    }
+
+    fireEvent.click(expandBtn);
+    const restoredCollapseBtn = screen.getByRole('button', { name: '折叠为本周视图' });
+    expect(restoredCollapseBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(window.sessionStorage.getItem('today-calendar-view')).toBe('month');
+    for (const wrapper of rowWrappers) {
+      expect(wrapper.getAttribute('aria-hidden')).toBeNull();
+      expect(wrapper.className).toContain('grid-rows-[1fr]');
+    }
   });
 });

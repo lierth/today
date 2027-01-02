@@ -1,4 +1,5 @@
 import { translate } from './i18n';
+import { reportServerBuild } from './pwa';
 
 /**
  * The one place the page talks to /api/v2 (and /api/version).
@@ -20,6 +21,7 @@ import type {
   CaptureTokenStatus,
   Category,
   DayEvent,
+  DayEventLog,
   DayKind,
   DayPayload,
   DayRepeat,
@@ -37,6 +39,14 @@ import type {
   SidebarCounts,
   StatsPayload,
   StatsRange,
+  SubCategory,
+  SubCurrency,
+  SubCycle,
+  SubRenewPayload,
+  Subscription,
+  SubscriptionLog,
+  SubscriptionsPayload,
+  SubStatus,
   HistoryPayload,
   InboxPayload,
   InviteRecord,
@@ -49,6 +59,7 @@ import type {
   QuickAddResult,
   Subtask,
   Tag,
+  TimelinePayload,
   TodayPayload,
   UpdateStatusPayload,
   VersionPayload,
@@ -122,6 +133,8 @@ async function call<T>(
   }).catch(() => {
     throw new ApiRequestError(0, translate('error.network'));
   });
+
+  reportServerBuild(res.headers.get('X-Today-Build'));
 
   if (res.status === 401) {
     window.location.href = '/login';
@@ -230,6 +243,10 @@ export const api = {
     const params = new URLSearchParams({ year: String(year) });
     if (span === '3y') params.set('span', '3y');
     return call<AlmanacPayload>('GET', `/api/v2/calendar/almanac?${params.toString()}`);
+  },
+  timeline: (from: string, to: string) => {
+    const params = new URLSearchParams({ from, to });
+    return call<TimelinePayload>('GET', `/api/v2/timeline?${params.toString()}`);
   },
 
   items: (view: 'today' | 'all' = 'today') =>
@@ -453,6 +470,81 @@ export const api = {
   ) => call<{ event: DayEvent }>('PATCH', `/api/v2/days/${encodeURIComponent(id)}`, body),
   deleteDayEvent: (id: string) =>
     call<{ ok: boolean }>('DELETE', `/api/v2/days/${encodeURIComponent(id)}`),
+  dayHistory: (id: string) =>
+    call<{ logs: DayEventLog[] }>('GET', `/api/v2/days/${encodeURIComponent(id)}/history`),
+  resetDayEvent: (id: string, body?: { date?: string; note?: string }) =>
+    call<{ event: DayEvent; log: DayEventLog }>(
+      'POST',
+      `/api/v2/days/${encodeURIComponent(id)}/reset`,
+      body ?? {},
+    ),
+  completeDayEvent: (id: string, body?: { date?: string; note?: string }) =>
+    call<{ event: DayEvent; log: DayEventLog }>(
+      'POST',
+      `/api/v2/days/${encodeURIComponent(id)}/complete`,
+      body ?? {},
+    ),
+  deleteDayEventLog: (id: string, logId: string) =>
+    call<{ ok: boolean }>(
+      'DELETE',
+      `/api/v2/days/${encodeURIComponent(id)}/history/${encodeURIComponent(logId)}`,
+    ),
+
+  // Subscriptions & Renewals
+  subscriptions: () => call<SubscriptionsPayload>('GET', '/api/v2/subscriptions'),
+  createSubscription: (body: {
+    name: string;
+    amount_cents: number;
+    currency: SubCurrency;
+    cycle: SubCycle;
+    next_date: string;
+    remind_days_before?: number;
+    auto_renew?: boolean;
+    category?: SubCategory;
+    icon?: string;
+    manage_url?: string;
+    notes?: string;
+  }) => call<{ subscription: Subscription }>('POST', '/api/v2/subscriptions', body),
+  updateSubscription: (
+    id: string,
+    body: Partial<{
+      name: string;
+      amount_cents: number;
+      currency: SubCurrency;
+      cycle: SubCycle;
+      next_date: string;
+      remind_days_before: number;
+      auto_renew: boolean;
+      status: SubStatus;
+      category: SubCategory;
+      icon: string;
+      manage_url: string;
+      notes: string;
+    }>,
+  ) =>
+    call<{ subscription: Subscription }>(
+      'PATCH',
+      `/api/v2/subscriptions/${encodeURIComponent(id)}`,
+      body,
+    ),
+  renewSubscription: (id: string, body?: SubRenewPayload) =>
+    call<{ subscription: Subscription; log: SubscriptionLog }>(
+      'POST',
+      `/api/v2/subscriptions/${encodeURIComponent(id)}/renew`,
+      body ?? {},
+    ),
+  subscriptionHistory: (id: string) =>
+    call<{ logs: SubscriptionLog[] }>(
+      'GET',
+      `/api/v2/subscriptions/${encodeURIComponent(id)}/history`,
+    ),
+  deleteSubscriptionLog: (id: string, logId: string) =>
+    call<{ ok: boolean }>(
+      'DELETE',
+      `/api/v2/subscriptions/${encodeURIComponent(id)}/history/${encodeURIComponent(logId)}`,
+    ),
+  deleteSubscription: (id: string) =>
+    call<{ ok: boolean }>('DELETE', `/api/v2/subscriptions/${encodeURIComponent(id)}`),
 
   // Quick Capture Bearer Token (Siri / iOS Shortcuts)
   captureTokenStatus: () => call<CaptureTokenStatus>('GET', '/api/v2/capture/token'),

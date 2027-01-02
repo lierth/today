@@ -23,6 +23,19 @@ vi.mock('@/lib/api', async (importOriginal) => {
       }),
       devices: async () => ({ devices: [] }),
       categories: async () => [],
+      subscriptions: async () => ({
+        today: '2026-12-31',
+        subscriptions: [],
+        summary: {
+          active_count: 0,
+          due_soon_count: 0,
+          monthly_cny_cents: 0,
+          yearly_cny_cents: 0,
+          due_30d_cny_cents: 0,
+          due_30d_count: 0,
+          next_due: null,
+        },
+      }),
       days: async () => ({
         today: '2026-12-31',
         events: [
@@ -198,7 +211,8 @@ describe('TodayPage accessibility & ruler', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('■ 今日已清零')).toBeTruthy();
+    expect(await screen.findByText('未绑定')).toBeTruthy();
+    expect(screen.getByText('双栏台历')).toBeTruthy();
     expect(screen.queryByText(/□ 已放弃项不应上屏/)).toBeNull();
     expect(screen.getByRole('button', { name: '已完成 1 · 已放弃 1' })).toBeTruthy();
   });

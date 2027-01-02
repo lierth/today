@@ -117,7 +117,7 @@ export function ItemContextMenu({
       aria-label={t('item.menuAria')}
       style={{ left: pos.left, top: pos.top }}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-[110] w-[236px] rounded-[12px] border border-[var(--line-strong)] bg-[var(--popover-bg)] p-1.5 shadow-[var(--shadow-popover)]"
+      className="fixed z-[var(--z-context)] w-[236px] rounded-[12px] border border-[var(--line-strong)] bg-[var(--popover-bg)] p-1.5 shadow-[var(--shadow-popover)]"
     >
       {/* Row 1: Date quick-set */}
       <div className="px-1.5 pt-1 pb-0.5 text-[10.5px] font-semibold text-[var(--muted)]">
@@ -343,7 +343,13 @@ export function ItemContextMenu({
           ) : (
             <Ban className="size-3.5 text-[var(--muted)]" />
           )}
-          {item.status === 'cancelled' ? t('common.restoreOpen') : t('common.abandon')}
+          {item.status === 'cancelled'
+            ? t(
+                item.rrule || item.series_id
+                  ? 'item.restoreOccurrence'
+                  : 'common.restoreOpen',
+              )
+            : t(item.rrule || item.series_id ? 'item.skipOccurrence' : 'common.abandon')}
         </button>
         <button
           type="button"

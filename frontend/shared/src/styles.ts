@@ -117,7 +117,7 @@ export function resolveAppearance(input: AppearanceInput): ResolvedAppearance {
 }
 
 /**
- * Returns the page/PWA theme-color hex for Slate (#e7e9ee) or Graphite (#111216).
+ * Returns the page/PWA theme-color hex for Slate (#e7e9ee) or Graphite (#101217).
  */
 export function themeColorFor(styleOrDark: UIStyle | boolean, dark?: boolean): string {
   const isDark =

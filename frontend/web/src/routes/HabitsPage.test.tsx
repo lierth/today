@@ -91,7 +91,11 @@ describe('HabitsPage', () => {
 
     expect(await screen.findByText('健身')).toBeTruthy();
     expect(screen.getByText('俯卧撑')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: '时间轴' }));
+    expect(screen.getByRole('tab', { name: '打卡' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '任务复盘' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '习惯统计' }));
     expect(await screen.findByText('感觉很稳')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '任务复盘' }));
+    expect(screen.getByRole('button', { name: '新建' })).toBeTruthy();
   });
 });

@@ -88,7 +88,10 @@ export function QuickCaptureSettings() {
   };
 
   return (
-    <section id="capture" className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2">
+    <section
+      id="capture"
+      className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(var(--desktop-top-offset)+16px)]"
+    >
       <div className="section-title px-1">{t('capture.heading')}</div>
       <Panel className="space-y-3 p-3.5">
         {statusQuery.isPending && !status ? (

@@ -12,6 +12,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n';
 import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StatTile } from '@/components/ui/stat-tile';
 import { cn } from '@/lib/utils';
 
 const WEEKDAY_KEYS: readonly MessageKey[] = [
@@ -194,13 +195,13 @@ export function HabitQuickStatsPanel({
   const canGoNext = monthKey < todayKey.slice(0, 7);
 
   return (
-    <Panel className="sticky top-[calc(24px+env(safe-area-inset-top))] space-y-4 p-4">
+    <Panel className="sticky top-[calc(var(--desktop-top-offset)+16px)] space-y-4 p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <div
             className="grid size-10 shrink-0 place-items-center rounded-[11px]"
             style={{
-              backgroundColor: `${habit.color || '#3250d2'}1a`,
+              backgroundColor: `color-mix(in srgb, ${habit.color || 'var(--accent)'} 12%, transparent)`,
               color: habit.color || 'var(--accent)',
             }}
           >
@@ -223,38 +224,31 @@ export function HabitQuickStatsPanel({
 
       {/* 4 compact KPIs */}
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-[10px] bg-[var(--surface-2)] px-3 py-2.5">
-          <div className="text-[11px] font-medium text-[var(--muted)]">{t('habits.monthDays')}</div>
-          <div className="mt-0.5 font-mono text-[20px] leading-tight font-bold text-[var(--fg)] tabular-nums">
-            {monthCheckedCount}
-            <span className="ml-0.5 text-[11px] font-normal text-[var(--muted)]">
-              {t('common.dayUnit')}
-            </span>
-          </div>
-        </div>
-        <div className="rounded-[10px] bg-[var(--surface-2)] px-3 py-2.5">
-          <div className="text-[11px] font-medium text-[var(--muted)]">{t('habits.totalDays')}</div>
-          <div className="mt-0.5 font-mono text-[20px] leading-tight font-bold text-[var(--fg)] tabular-nums">
-            {habit.total_days}
-            <span className="ml-0.5 text-[11px] font-normal text-[var(--muted)]">
-              {t('common.dayUnit')}
-            </span>
-          </div>
-        </div>
-        <div className="rounded-[10px] bg-[var(--surface-2)] px-3 py-2.5">
-          <div className="text-[11px] font-medium text-[var(--muted)]">{t('habits.monthRate')}</div>
-          <div className="mt-0.5 font-mono text-[20px] leading-tight font-bold text-[var(--accent)] tabular-nums">
-            {monthRate}%
-          </div>
-        </div>
-        <div className="rounded-[10px] bg-[var(--surface-2)] px-3 py-2.5">
-          <div className="text-[11px] font-medium text-[var(--muted)]">{t('habits.streakBest')}</div>
+        <StatTile
+          variant="inset"
+          label={t('habits.monthDays')}
+          value={monthCheckedCount}
+          suffix={t('common.dayUnit')}
+        />
+        <StatTile
+          variant="inset"
+          label={t('habits.totalDays')}
+          value={habit.total_days}
+          suffix={t('common.dayUnit')}
+        />
+        <StatTile
+          variant="inset"
+          label={t('habits.monthRate')}
+          value={`${monthRate}%`}
+          valueClassName="text-[var(--accent)]"
+        />
+        <StatTile variant="inset" label={t('habits.streakBest')}>
           <div className="mt-0.5 flex items-baseline gap-1 font-mono text-[18px] leading-tight font-bold text-[var(--fg)] tabular-nums">
             <Flame className="size-3.5 shrink-0 self-center text-[var(--q1)]" />
             <span>{streaks.cur}</span>
             <span className="text-[12px] font-normal text-[var(--muted)]">/ {streaks.best}</span>
           </div>
-        </div>
+        </StatTile>
       </div>
 
       {/* Interactive monthly dot calendar */}

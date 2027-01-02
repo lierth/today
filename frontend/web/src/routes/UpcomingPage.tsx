@@ -20,7 +20,7 @@ import { useI18n } from '@/lib/i18n';
  * Upcoming: grouped by day, with the same rows as Today so nothing has to be
  * relearned. Overdue comes first because it is the one group people act on.
  */
-export default function UpcomingPage() {
+export default function UpcomingPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const upcoming = useUpcoming();
   const refresh = useRefreshLists();
@@ -90,25 +90,27 @@ export default function UpcomingPage() {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <PageHeader
-        title={t('nav.upcoming')}
-        bordered={false}
-        actions={
-          allOpenIds.length > 0 ? (
-            <Button
-              type="button"
-              size="sm"
-              variant={bulkMode ? 'secondary' : 'outline'}
-              onClick={() => (bulkMode ? exitBulk() : setBulkMode(true))}
-              className="ml-auto md:ml-0"
-            >
-              <CheckSquare className="size-3.5" />
-              {bulkMode ? t('common.exitMultiSelect') : t('common.multiSelect')}
-            </Button>
-          ) : null
-        }
-      />
+    <div className={embedded ? 'flex flex-col gap-3' : 'flex flex-col gap-4'}>
+      {!embedded && (
+        <PageHeader
+          title={t('nav.upcoming')}
+          bordered={false}
+          actions={
+            allOpenIds.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant={bulkMode ? 'secondary' : 'outline'}
+                onClick={() => (bulkMode ? exitBulk() : setBulkMode(true))}
+                className="ml-auto md:ml-0"
+              >
+                <CheckSquare className="size-3.5" />
+                {bulkMode ? t('common.exitMultiSelect') : t('common.multiSelect')}
+              </Button>
+            ) : null
+          }
+        />
+      )}
 
       {bulkMode && allOpenIds.length > 0 && (
         <BulkActionBar
@@ -170,6 +172,19 @@ export default function UpcomingPage() {
             setBulkMode(true);
             setSelectedIds([id]);
           }}
+          firstGroupAction={
+            embedded && allOpenIds.length > 0 ? (
+              <Button
+                type="button"
+                size="xs"
+                variant={bulkMode ? 'secondary' : 'outline'}
+                onClick={() => (bulkMode ? exitBulk() : setBulkMode(true))}
+              >
+                <CheckSquare className="size-3.5" />
+                {bulkMode ? t('common.exitMultiSelect') : t('common.multiSelect')}
+              </Button>
+            ) : undefined
+          }
         />
       )}
     </div>

@@ -88,7 +88,7 @@ export function FocusPill() {
       role="status"
       aria-live="polite"
       data-focus-pill="1"
-      className="fixed bottom-[calc(58px+var(--safe-bottom-bar)-var(--bottom-fix,0px))] left-4 z-30 flex max-w-[calc(100vw-88px)] items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] py-1.5 pr-1.5 pl-3 shadow-[var(--shadow-popover)] backdrop-blur-xl backdrop-saturate-150 md:right-5 md:bottom-5 md:left-auto md:max-w-[300px]"
+      className="focus-pill-enter fixed bottom-[calc(58px+var(--safe-bottom-bar)-var(--bottom-fix,0px))] left-[calc(16px+env(safe-area-inset-left))] z-[var(--z-chrome)] flex max-w-[calc(100vw-88px-env(safe-area-inset-left)-env(safe-area-inset-right))] items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] py-1.5 pr-1.5 pl-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),var(--shadow-popover)] [backdrop-filter:var(--glass-popover)] [-webkit-backdrop-filter:var(--glass-popover)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--shadow-popover)] md:right-[calc(20px+env(safe-area-inset-right))] md:bottom-[calc(20px+env(safe-area-inset-bottom))] md:left-auto md:max-w-[300px]"
     >
       <span className="relative flex size-2 shrink-0 items-center justify-center" aria-hidden="true">
         <span className="today-tick-pulse absolute inline-flex size-3 rounded-full bg-[var(--accent)]/40" />

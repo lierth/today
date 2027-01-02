@@ -182,7 +182,7 @@ function InstallAppCard() {
   return (
     <section
       id="install"
-      className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(24px+env(safe-area-inset-top))]"
+      className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(var(--desktop-top-offset)+16px)]"
     >
       <h2 className="section-title flex items-center gap-2 px-1">
         <Download className="size-3.5" />
@@ -628,7 +628,8 @@ export default function SettingsPage() {
   const [savingKey, setSavingKey] = useState('');
 
   // Device drafts
-  const [renameMap, setRenameMap] = useState<Record<string, string>>({});
+  const [renameTarget, setRenameTarget] = useState<{ id: string; name: string } | null>(null);
+  const [renameValue, setRenameValue] = useState('');
   const [deviceBusyId, setDeviceBusyId] = useState('');
   const [pairDialogOpen, setPairDialogOpen] = useState(false);
   const [pairResult, setPairResult] = useState<PairDeviceResult | null>(null);
@@ -1087,9 +1088,9 @@ export default function SettingsPage() {
             {currentSection === 'general' && (
               <section
                 id="general"
-                className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(24px+env(safe-area-inset-top))]"
+                className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(var(--desktop-top-offset)+16px)]"
               >
-                <h2 className="section-title hidden items-center gap-2 px-1 md:flex">
+                <h2 className="section-title hidden items-center gap-2 px-1">
                   <Palette className="size-3.5" />
                   {t('settings.generalCard')}
                 </h2>
@@ -1192,9 +1193,9 @@ export default function SettingsPage() {
               <>
                 <section
                   id="weather"
-                  className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(24px+env(safe-area-inset-top))]"
+                  className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(var(--desktop-top-offset)+16px)]"
                 >
-                  <h2 className="section-title hidden items-center gap-2 px-1 md:flex">
+                  <h2 className="section-title hidden items-center gap-2 px-1">
                     <CloudSun className="size-3.5" />
                     {t('settings.weatherCard')}
                   </h2>
@@ -1448,7 +1449,7 @@ export default function SettingsPage() {
 
                 <section
                   id="devices"
-                  className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(24px+env(safe-area-inset-top))]"
+                  className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(var(--desktop-top-offset)+16px)]"
                 >
                   <div className="flex items-center justify-between gap-2 px-1">
                     <h2 className="section-title flex items-center gap-2">
@@ -1535,6 +1536,26 @@ export default function SettingsPage() {
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end" collisionPadding={8}>
                                     <DropdownMenuItem
+                                      onSelect={() => {
+                                        setRenameTarget({ id: dev.id, name: dev.name });
+                                        setRenameValue(dev.name);
+                                      }}
+                                    >
+                                      {t('common.rename')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      onSelect={() => {
+                                        const input = document.getElementById(
+                                          `fw-upload-${dev.id}`,
+                                        ) as HTMLInputElement | null;
+                                        input?.click();
+                                      }}
+                                    >
+                                      <Upload className="size-3.5" />
+                                      {t('settings.uploadFirmware')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
                                       onSelect={async () => {
                                         const ok = await confirm(
                                           t('settings.rotateTokenTitle', { name: dev.name }),
@@ -1609,31 +1630,6 @@ export default function SettingsPage() {
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <Input
-                                aria-label={t('settings.renameDeviceAria', { name: dev.name })}
-                                placeholder={dev.name}
-                                value={renameMap[dev.id] ?? ''}
-                                onChange={(e) =>
-                                  setRenameMap((prev) => ({ ...prev, [dev.id]: e.target.value }))
-                                }
-                                className="h-8 max-w-[180px] md:h-8"
-                              />
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 md:h-8"
-                                disabled={busy || !(renameMap[dev.id] ?? '').trim()}
-                                onClick={() =>
-                                  void runDeviceAction(
-                                    dev.id,
-                                    () =>
-                                      api.renameDevice(dev.id, (renameMap[dev.id] ?? '').trim()),
-                                    t('settings.deviceRenamed'),
-                                  ).then(() => setRenameMap((prev) => ({ ...prev, [dev.id]: '' })))
-                                }
-                              >
-                                {t('common.rename')}
-                              </Button>
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -1666,38 +1662,35 @@ export default function SettingsPage() {
                                 <Volume2 className="size-3" />
                                 {t('settings.testSound')}
                               </Button>
-                              <label className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-2.5 text-[12px] font-medium text-[var(--fg)] hover:border-[var(--line-strong)]">
-                                <Upload className="size-3" />
-                                {t('settings.uploadFirmware')}
-                                <input
-                                  type="file"
-                                  accept=".bin"
-                                  className="sr-only"
-                                  disabled={busy}
-                                  onChange={(e) => {
-                                    const file = e.currentTarget.files?.[0];
-                                    e.currentTarget.value = '';
-                                    if (!file) return;
-                                    const sizeText = formatBytes(file.size) || `${file.size} B`;
-                                    void confirm(
-                                      t('settings.pushFwTitle'),
-                                      t('settings.pushFwDesc', {
-                                        file: file.name,
-                                        size: sizeText,
-                                        device: dev.name,
-                                      }),
-                                      true,
-                                    ).then((ok) => {
-                                      if (!ok) return;
-                                      void runDeviceAction(
-                                        dev.id,
-                                        () => api.uploadFirmware(file, { push: true }),
-                                        t('settings.fwUploaded', { file: file.name }),
-                                      );
-                                    });
-                                  }}
-                                />
-                              </label>
+                              <input
+                                id={`fw-upload-${dev.id}`}
+                                type="file"
+                                accept=".bin"
+                                className="sr-only"
+                                disabled={busy}
+                                onChange={(e) => {
+                                  const file = e.currentTarget.files?.[0];
+                                  e.currentTarget.value = '';
+                                  if (!file) return;
+                                  const sizeText = formatBytes(file.size) || `${file.size} B`;
+                                  void confirm(
+                                    t('settings.pushFwTitle'),
+                                    t('settings.pushFwDesc', {
+                                      file: file.name,
+                                      size: sizeText,
+                                      device: dev.name,
+                                    }),
+                                    true,
+                                  ).then((ok) => {
+                                    if (!ok) return;
+                                    void runDeviceAction(
+                                      dev.id,
+                                      () => api.uploadFirmware(file, { push: true }),
+                                      t('settings.fwUploaded', { file: file.name }),
+                                    );
+                                  });
+                                }}
+                              />
                             </div>
                           </div>
                         );
@@ -1810,6 +1803,58 @@ export default function SettingsPage() {
                     void client.invalidateQueries({ queryKey: keys.devices });
                   }}
                 />
+                <Dialog
+                  open={Boolean(renameTarget)}
+                  onOpenChange={(next) => {
+                    if (!next) setRenameTarget(null);
+                  }}
+                >
+                  <DialogContent className="max-w-[360px]">
+                    <form
+                      className="space-y-4"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!renameTarget || !renameValue.trim()) return;
+                        const target = renameTarget;
+                        const nextName = renameValue.trim();
+                        setRenameTarget(null);
+                        void runDeviceAction(
+                          target.id,
+                          () => api.renameDevice(target.id, nextName),
+                          t('settings.deviceRenamed'),
+                        );
+                      }}
+                    >
+                      <DialogHeader>
+                        <DialogTitle>{t('common.rename')}</DialogTitle>
+                        <DialogDescription className="sr-only">
+                          {renameTarget ? t('settings.renameDeviceAria', { name: renameTarget.name }) : ''}
+                        </DialogDescription>
+                      </DialogHeader>
+                      <Input
+                        autoFocus
+                        aria-label={
+                          renameTarget ? t('settings.renameDeviceAria', { name: renameTarget.name }) : ''
+                        }
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        maxLength={40}
+                      />
+                      <DialogFooter>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => setRenameTarget(null)}
+                        >
+                          {t('common.cancel')}
+                        </Button>
+                        <Button type="submit" disabled={!renameValue.trim()}>
+                          {t('common.save')}
+                        </Button>
+                      </DialogFooter>
+                    </form>
+                  </DialogContent>
+                </Dialog>
               </>
             )}
 
@@ -1823,7 +1868,7 @@ export default function SettingsPage() {
               <>
                 <section
                   id="security"
-                  className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-5 md:scroll-mt-[calc(24px+env(safe-area-inset-top))]"
+                  className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-5 md:scroll-mt-[calc(var(--desktop-top-offset)+16px)]"
                 >
                   {/* 1. Account info */}
                   {accountQuery.data?.username && (
@@ -2188,7 +2233,7 @@ export default function SettingsPage() {
                 {isAdmin && (
                 <section
                   id="update"
-                  className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(24px+env(safe-area-inset-top))]"
+                  className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(var(--desktop-top-offset)+16px)]"
                 >
                   <h2 className="section-title flex items-center gap-2 px-1">
                     <RefreshCw className="size-3.5" />
@@ -2217,11 +2262,9 @@ export default function SettingsPage() {
                             <Skeleton className="mt-1 h-3.5 w-44 rounded-full" />
                           ) : (
                             <>
-                              {updateQuery.data?.error ||
-                                updateQuery.data?.status ||
-                                t('settings.checkUpdateHint')}
+                              {updateQuery.data?.error || updateQuery.data?.status || ''}
                               {updateQuery.data?.checked_at
-                                ? ` · ${formatCheckedAt(updateQuery.data.checked_at, t)}`
+                                ? `${updateQuery.data?.error || updateQuery.data?.status ? ' · ' : ''}${formatCheckedAt(updateQuery.data.checked_at, t)}`
                                 : ''}
                             </>
                           )}

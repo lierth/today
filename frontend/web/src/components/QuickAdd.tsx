@@ -14,6 +14,7 @@ import { TAG_SWATCHES, type Item, type Priority, type QuickAddTag } from '@today
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
+import { InlineAlert } from '@/components/ui/inline-alert';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { flagsForPriority, PRIORITY_OPTIONS_DESC } from '@/lib/priority';
@@ -756,17 +757,12 @@ export function QuickAdd({ placeholder, autoFocus, onSaved, onSubmit, className 
               </button>
             </Badge>
           ))}
-          {tags.length > 0 && (
-            <span className="ml-1 text-[10.5px] text-[var(--faint)]">
-              {t('quickAdd.removeTagHint')}
-            </span>
-          )}
         </div>
       )}
       {error ? (
-        <p role="alert" className="text-[11.5px] text-[var(--error)] select-text">
+        <InlineAlert variant="inline" className="text-[11.5px] select-text">
           {error}
-        </p>
+        </InlineAlert>
       ) : null}
     </div>
   );

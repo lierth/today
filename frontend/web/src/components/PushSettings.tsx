@@ -381,7 +381,7 @@ export function PushSettings() {
   return (
     <section
       id="push"
-      className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(24px+env(safe-area-inset-top))]"
+      className="scroll-mt-[calc(var(--mobile-top-offset)+12px)] space-y-2 md:scroll-mt-[calc(var(--desktop-top-offset)+16px)]"
     >
       <h2 className="section-title flex items-center gap-2 px-1">
         <Bell className="size-3.5" />
@@ -442,7 +442,7 @@ export function PushSettings() {
                       className={cn(
                         'rounded-[5px] border px-2.5 py-1 text-[12px] font-medium transition-colors',
                         on
-                          ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--ink-fg)]'
+                          ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent)]'
                           : 'border-[var(--line)] bg-[var(--surface-2)] text-[var(--fg-2)]',
                       )}
                     >
@@ -527,7 +527,7 @@ export function PushSettings() {
                     className={cn(
                       'rounded-[5px] border px-2.5 py-1 text-[12px] font-medium transition-colors',
                       on
-                        ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--ink-fg)]'
+                        ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent)]'
                         : 'border-[var(--line)] bg-[var(--surface-2)] text-[var(--fg-2)]',
                     )}
                   >

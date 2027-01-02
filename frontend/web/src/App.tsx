@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -11,17 +12,15 @@ import { createPortal } from 'react-dom';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  CalendarClock,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
   Command,
   Flame,
   FolderKanban,
   HelpCircle,
-  History,
   Inbox,
-  LayoutGrid,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -39,7 +38,6 @@ import {
 import { ThemeToggleButton } from './components/StylePicker';
 import { Hint, TooltipProvider } from './components/Hint';
 import { BrandMark } from './components/BrandMark';
-import { UpdateBanner } from './components/UpdateBanner';
 import { Collapsible } from './components/ui/collapsible';
 const loadCreateItemDialog = () =>
   import('./components/CreateItemDialog').then((m) => ({ default: m.CreateItemDialog }));
@@ -50,7 +48,7 @@ import { useEdgeBackSwipe } from './lib/useEdgeBackSwipe';
 import { preloadMoreSheetRoutes, preloadRoute, scheduleIdlePreload } from './lib/preload';
 import { MobileChromeProvider, useMobileChrome } from './lib/mobileChrome';
 import { useModalHistory } from './lib/useModalHistory';
-import { useIsMobile } from './lib/useIsMobile';
+import { useIsMobile, useIsXL } from './lib/useIsMobile';
 import { useI18n, type MessageKey } from './lib/i18n';
 import { useItemDialog } from './lib/itemDialog';
 import {
@@ -96,41 +94,46 @@ const CommandPalette = lazy(loadCommandPalette);
 
 const PRIMARY_NAV: Array<{ to: string; labelKey: MessageKey; icon: typeof Sun }> = [
   { to: '/', labelKey: 'nav.today', icon: Sun },
-  { to: '/inbox', labelKey: 'nav.inbox', icon: Inbox },
-  { to: '/upcoming', labelKey: 'nav.upcoming', icon: CalendarClock },
-  { to: '/calendar', labelKey: 'nav.calendar', icon: CalendarDays },
-  { to: '/matrix', labelKey: 'nav.matrix', icon: LayoutGrid },
-];
-
-const LIFE_NAV: Array<{ to: string; labelKey: MessageKey; icon: typeof Sun }> = [
+  { to: '/plan', labelKey: 'nav.plan', icon: CalendarDays },
   { to: '/habits', labelKey: 'nav.habits', icon: Flame },
   { to: '/days', labelKey: 'nav.days', icon: Sparkles },
 ];
 
-const SECONDARY_NAV: Array<{ to: string; labelKey: MessageKey; icon: typeof Sun }> = [
-  { to: '/history', labelKey: 'nav.history', icon: History },
-  { to: '/search', labelKey: 'nav.search', icon: Search },
-  { to: '/trash', labelKey: 'nav.trash', icon: Trash2 },
-];
-
 const MOBILE_TABS: Array<{ to: string; labelKey: MessageKey; icon: typeof Sun }> = [
   { to: '/', labelKey: 'nav.today', icon: Sun },
-  { to: '/calendar', labelKey: 'nav.calendar', icon: CalendarDays },
+  { to: '/plan', labelKey: 'nav.planShort', icon: CalendarDays },
   { to: '/habits', labelKey: 'nav.habitsShort', icon: Flame },
   { to: '/days', labelKey: 'nav.daysShort', icon: Sparkles },
 ];
 
 const MOBILE_TAB_PATHS = new Set(MOBILE_TABS.map((t) => t.to));
 
+function isSpaceNavActive(to: string, pathname: string): boolean {
+  if (to === '/') return pathname === '/';
+  if (to === '/plan') {
+    return (
+      pathname === '/plan' ||
+      pathname === '/calendar' ||
+      pathname === '/upcoming' ||
+      pathname === '/matrix'
+    );
+  }
+  if (to === '/habits') return pathname === '/habits' || pathname === '/history';
+  if (to === '/days') return pathname === '/days' || pathname === '/subscriptions';
+  return pathname === to;
+}
+
 const ROUTE_TITLE_KEYS: Record<string, MessageKey> = {
   '/': 'nav.today',
+  '/plan': 'nav.plan',
   '/inbox': 'nav.inbox',
-  '/upcoming': 'nav.upcoming',
-  '/calendar': 'nav.calendar',
-  '/matrix': 'nav.matrix',
+  '/upcoming': 'nav.plan',
+  '/calendar': 'nav.plan',
+  '/matrix': 'nav.plan',
   '/habits': 'nav.habits',
   '/days': 'nav.days',
-  '/history': 'nav.history',
+  '/subscriptions': 'nav.days',
+  '/history': 'nav.habits',
   '/search': 'nav.search',
   '/categories': 'nav.categories',
   '/tags': 'nav.tags',
@@ -274,11 +277,7 @@ function AppShell() {
   const account = useAccount();
   const sidebarCounts = useSidebarCounts(true);
   const counts = sidebarCounts.data;
-  const [isXL, setIsXL] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(min-width: 1280px)').matches
-      : false,
-  );
+  const isXL = useIsXL();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem('today-sidebar-collapsed') === '1';
@@ -297,14 +296,7 @@ function AppShell() {
       return next;
     });
   }, []);
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(min-width: 1280px)');
-    const onChange = () => setIsXL(mq.matches);
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
-  }, []);
-  const inboxCount = isMobile ? counts?.inbox ?? 0 : 0;
+  const inboxCount = counts?.inbox ?? 0;
   const inboxBadge = inboxCount > 99 ? '99+' : String(inboxCount);
   const logout = useLogout();
 
@@ -324,12 +316,28 @@ function AppShell() {
 
   const categoryList = categories.data ?? [];
   const tagList = tags.data ?? [];
+  const topCategories = useMemo(() => {
+    const src = categories.data ?? [];
+    const catCounts = counts?.categories;
+    return src
+      .map((item, idx) => ({ item, idx, count: catCounts?.[item.id] ?? 0 }))
+      .sort((a, b) => (b.count !== a.count ? b.count - a.count : a.idx - b.idx))
+      .slice(0, 4)
+      .map((entry) => entry.item);
+  }, [categories.data, counts?.categories]);
+  const topTags = useMemo(() => {
+    const src = tags.data ?? [];
+    const tagCounts = counts?.tags;
+    return src
+      .map((item, idx) => ({ item, idx, count: tagCounts?.[item.id] ?? 0 }))
+      .sort((a, b) => (b.count !== a.count ? b.count - a.count : a.idx - b.idx))
+      .slice(0, 6)
+      .map((entry) => entry.item);
+  }, [tags.data, counts?.tags]);
   const searchParams = new URLSearchParams(location.search);
   const activeSearchCategory =
     location.pathname === '/search' ? (searchParams.get('category') ?? '') : '';
   const activeSearchTag = location.pathname === '/search' ? (searchParams.get('tag') ?? '') : '';
-  const isPlainSearch =
-    location.pathname === '/search' && !activeSearchCategory && !activeSearchTag;
 
   const sidebarNavRef = useRef<HTMLElement | null>(null);
   const [navScrollEdge, setNavScrollEdge] = useState({ top: false, bottom: false });
@@ -685,6 +693,7 @@ function AppShell() {
         location.pathname !== '/trash' &&
         location.pathname !== '/habits' &&
         location.pathname !== '/days' &&
+        location.pathname !== '/subscriptions' &&
         location.pathname !== '/history' && (
           <button
             type="button"
@@ -694,7 +703,7 @@ function AppShell() {
             aria-label={t('nav.quickAddTaskAria')}
             className="ui-cta mobile-fab md:hidden"
           >
-            <Plus className="size-6 stroke-[2.2]" />
+            <Plus className="icon-strong size-6" />
           </button>
         )}
 
@@ -704,32 +713,37 @@ function AppShell() {
           className="mobile-bottom-bar flex items-center md:hidden"
           aria-label={t('nav.bottomAria')}
         >
-          {MOBILE_TABS.map(({ to, labelKey, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              onMouseEnter={() => handleIntentPreload(to)}
-              onTouchStart={() => handleIntentPreload(to)}
-              onClick={(e) => {
-                if (location.pathname === to) {
-                  e.preventDefault();
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                  return;
-                }
-                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                if (isMobile && MOBILE_TAB_PATHS.has(location.pathname)) {
-                  tabScrollRef.current[location.pathname] = window.scrollY;
-                }
-                navigate(to);
-              }}
-              className="mobile-tab"
-            >
-              <Icon className="size-[20px]" />
-              <span>{t(labelKey)}</span>
-            </NavLink>
-          ))}
+              {MOBILE_TABS.map(({ to, labelKey, icon: Icon }) => {
+                const active = isSpaceNavActive(to, location.pathname);
+                return (
+                <Link
+                  key={to}
+                  to={to}
+                  aria-current={active ? 'page' : undefined}
+                  onMouseEnter={() => handleIntentPreload(to)}
+                  onTouchStart={() => handleIntentPreload(to)}
+                  onClick={(e) => {
+                    if (location.pathname === to) {
+                      e.preventDefault();
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      return;
+                    }
+                    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    e.preventDefault();
+                    if (isMobile && MOBILE_TAB_PATHS.has(location.pathname)) {
+                      tabScrollRef.current[location.pathname] = window.scrollY;
+                    }
+                    navigate(to);
+                  }}
+                  className={cn('mobile-tab', active && 'active')}
+                >
+                  <span className="mobile-tab-pill">
+                    <Icon className="size-[20px]" />
+                  </span>
+                  <span>{t(labelKey)}</span>
+                </Link>
+                );
+              })}
           <button
             type="button"
             onMouseEnter={() => preloadMoreSheetRoutes(queryClient)}
@@ -738,7 +752,9 @@ function AppShell() {
             className="mobile-tab"
             aria-label={t('nav.moreMenuAria')}
           >
-            <Menu className="size-[20px]" />
+            <span className="mobile-tab-pill">
+              <Menu className="size-[20px]" />
+            </span>
             <span>{t('common.more')}</span>
           </button>
         </nav>
@@ -754,7 +770,7 @@ function AppShell() {
         <aside
           aria-label={t('nav.sidebarAria')}
           className={cn(
-            'app-sidebar hidden shrink-0 flex-col overscroll-none transition-[width] duration-[220ms] ease-[var(--ease-out)] motion-reduce:transition-none md:fixed md:top-0 md:left-0 md:z-30 md:flex md:h-[calc(var(--app-vh)+var(--bottom-fix,0px))] md:w-[calc(76px+env(safe-area-inset-left))] md:overflow-hidden md:pt-[max(env(safe-area-inset-top),var(--mygo-titlebar-height,0px))] md:pb-[env(safe-area-inset-bottom)] md:pl-[env(safe-area-inset-left)]',
+            'app-sidebar hidden shrink-0 flex-col overscroll-none transition-[width] duration-[220ms] ease-[var(--ease-out)] motion-reduce:transition-none md:fixed md:top-0 md:left-0 md:z-[var(--z-chrome)] md:flex md:h-[calc(var(--app-vh)+var(--bottom-fix,0px))] md:w-[calc(76px+env(safe-area-inset-left))] md:overflow-hidden md:pt-[var(--desktop-top-offset)] md:pb-[env(safe-area-inset-bottom)] md:pl-[env(safe-area-inset-left)]',
             !sidebarCollapsed && 'lg:w-[calc(232px+env(safe-area-inset-left))]',
           )}
         >
@@ -820,7 +836,7 @@ function AppShell() {
                 )}
                 aria-label={t('nav.addTask')}
               >
-                <Plus className="size-4 shrink-0" />
+                <Plus className="icon-strong size-4 shrink-0" />
                 <span className={cn('hidden', !sidebarCollapsed && 'lg:inline')}>
                   {t('nav.addTask')}
                 </span>
@@ -841,30 +857,22 @@ function AppShell() {
             aria-label={t('nav.primaryAria')}
           >
             <div className="space-y-0.5">
-              <div
-                className={cn(
-                  'section-title hidden px-2.5 pb-1',
-                  !sidebarCollapsed && 'lg:block',
-                )}
-              >
-                {t('nav.groupSchedule')}
-              </div>
               {PRIMARY_NAV.map(({ to, labelKey, icon: Icon }) => {
                 const label = t(labelKey);
-                const count =
-                  to === '/'
-                    ? counts?.today ?? 0
-                    : to === '/inbox'
-                      ? counts?.inbox ?? 0
-                      : to === '/upcoming'
-                        ? counts?.upcoming ?? 0
-                        : 0;
-                const hintLabel = count > 0 ? `${label} · ${count}` : label;
+                const count = to === '/' ? (counts?.today ?? 0) : 0;
+                const dueSubCount = to === '/days' ? (counts?.subscriptions_due ?? 0) : 0;
+                const active = isSpaceNavActive(to, location.pathname);
+                const hintLabel =
+                  count > 0
+                    ? `${label} · ${count}`
+                    : dueSubCount > 0
+                      ? `${label} · ${dueSubCount}`
+                      : label;
                 return (
                   <Hint key={to} label={hintLabel} side="right">
-                    <NavLink
+                    <Link
                       to={to}
-                      end={to === '/'}
+                      aria-current={active ? 'page' : undefined}
                       onMouseEnter={() => handleIntentPreload(to)}
                       onTouchStart={() => handleIntentPreload(to)}
                       onClick={(e) => {
@@ -883,11 +891,12 @@ function AppShell() {
                       )}
                     >
                       <Icon className="size-[17px] shrink-0" />
-                      {count > 0 && (
+                      {(count > 0 || dueSubCount > 0) && (
                         <span
                           aria-hidden="true"
                           className={cn(
-                            'pointer-events-none absolute top-1.5 right-2 size-1.5 rounded-full bg-[var(--accent)]',
+                            'pointer-events-none absolute top-1.5 right-2 size-1.5 rounded-full',
+                            dueSubCount > 0 ? 'bg-[var(--warning)]' : 'bg-[var(--accent)]',
                             !sidebarCollapsed && 'lg:hidden',
                           )}
                         />
@@ -910,51 +919,18 @@ function AppShell() {
                           {count}
                         </span>
                       )}
-                    </NavLink>
+                      {dueSubCount > 0 && (
+                        <span
+                          className={cn(
+                            'hidden rounded-full bg-[var(--warning-soft)] px-1.5 py-px font-mono text-[10.5px] font-semibold tabular-nums text-[var(--warning)]',
+                            !sidebarCollapsed && 'lg:inline',
+                          )}
+                        >
+                          {dueSubCount}
+                        </span>
+                      )}
+                    </Link>
                   </Hint>
-                );
-              })}
-            </div>
-
-            {/* Tracking: habits & countdown days */}
-            <div className="space-y-0.5 border-t border-[var(--line-2)] pt-2.5">
-              <div
-                className={cn(
-                  'section-title hidden px-2.5 pb-1',
-                  !sidebarCollapsed && 'lg:block',
-                )}
-              >
-                {t('nav.groupTracking')}
-              </div>
-              {LIFE_NAV.map(({ to, labelKey, icon: Icon }) => {
-                const label = t(labelKey);
-                return (
-                <Hint key={to} label={label} side="right">
-                  <NavLink
-                    to={to}
-                    onMouseEnter={() => handleIntentPreload(to)}
-                    onTouchStart={() => handleIntentPreload(to)}
-                    onClick={(e) => {
-                      if (location.pathname === to) {
-                        e.preventDefault();
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                        return;
-                      }
-                      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                      e.preventDefault();
-                      navigate(to);
-                    }}
-                    className={cn(
-                      'rail-link justify-center px-1',
-                      !sidebarCollapsed && 'lg:justify-start lg:px-2.5',
-                    )}
-                  >
-                    <Icon className="size-[17px] shrink-0" />
-                    <span className={cn('sr-only', !sidebarCollapsed && 'lg:not-sr-only lg:inline')}>
-                      {label}
-                    </span>
-                  </NavLink>
-                </Hint>
                 );
               })}
             </div>
@@ -1113,9 +1089,8 @@ function AppShell() {
                           to={`/search?tag=${encodeURIComponent(tag.id)}`}
                           aria-current={active ? 'page' : undefined}
                           className={cn(
-                            'inline-flex items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--card-2)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--fg-2)] transition-colors duration-[200ms] hover:border-[var(--line-strong)] hover:text-[var(--fg)]',
-                            active &&
-                              'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--fg)]',
+                            'inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium text-[var(--fg-2)] transition-colors duration-[200ms] hover:bg-[var(--surface-2)] hover:text-[var(--fg)]',
+                            active && 'bg-[var(--accent-soft)] text-[var(--accent)]',
                           )}
                         >
                           <span
@@ -1144,9 +1119,8 @@ function AppShell() {
                               to={`/search?tag=${encodeURIComponent(tag.id)}`}
                               aria-current={active ? 'page' : undefined}
                               className={cn(
-                                'inline-flex items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--card-2)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--fg-2)] transition-colors duration-[200ms] hover:border-[var(--line-strong)] hover:text-[var(--fg)]',
-                                active &&
-                                  'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--fg)]',
+                                'inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium text-[var(--fg-2)] transition-colors duration-[200ms] hover:bg-[var(--surface-2)] hover:text-[var(--fg)]',
+                                active && 'bg-[var(--accent-soft)] text-[var(--accent)]',
                               )}
                             >
                               <span
@@ -1180,54 +1154,6 @@ function AppShell() {
               </div>
             </div>
 
-            <div className="space-y-0.5 border-t border-[var(--line-2)] pt-2.5">
-              <div
-                className={cn(
-                  'section-title hidden px-2.5 pb-1',
-                  !sidebarCollapsed && 'lg:block',
-                )}
-              >
-                {t('nav.groupIndex')}
-              </div>
-              {SECONDARY_NAV.map(({ to, labelKey, icon: Icon }) => {
-                const label = t(labelKey);
-                const linkClass = cn(
-                  'rail-link justify-center px-1',
-                  !sidebarCollapsed && 'lg:justify-start lg:px-2.5',
-                );
-                return (
-                <Hint key={to} label={label} side="right">
-                  {to === '/search' ? (
-                    <Link
-                      to={to}
-                      aria-current={isPlainSearch ? 'page' : undefined}
-                      onMouseEnter={() => handleIntentPreload(to)}
-                      onTouchStart={() => handleIntentPreload(to)}
-                      className={linkClass}
-                    >
-                      <Icon className="size-[17px] shrink-0" />
-                      <span className={cn('sr-only', !sidebarCollapsed && 'lg:not-sr-only lg:inline')}>
-                        {label}
-                      </span>
-                    </Link>
-                  ) : (
-                    <NavLink
-                      to={to}
-                      end={to === '/'}
-                      onMouseEnter={() => handleIntentPreload(to)}
-                      onTouchStart={() => handleIntentPreload(to)}
-                      className={linkClass}
-                    >
-                      <Icon className="size-[17px] shrink-0" />
-                      <span className={cn('sr-only', !sidebarCollapsed && 'lg:not-sr-only lg:inline')}>
-                        {label}
-                      </span>
-                    </NavLink>
-                  )}
-                </Hint>
-                );
-              })}
-            </div>
           </nav>
 
           <div
@@ -1238,6 +1164,34 @@ function AppShell() {
           >
             {sidebarCollapsed ? (
               <div className="flex flex-col items-center gap-1">
+                <Hint label={inboxCount > 0 ? `${t('nav.inbox')} · ${inboxCount}` : t('nav.inbox')} side="right">
+                  <NavLink
+                    to="/inbox"
+                    onMouseEnter={() => handleIntentPreload('/inbox')}
+                    onTouchStart={() => handleIntentPreload('/inbox')}
+                    className="rail-link relative w-full justify-center px-1"
+                    aria-label={t('nav.inbox')}
+                  >
+                    <Inbox data-no-duotone="1" className="size-[17px] shrink-0" />
+                    {inboxCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1.5 right-2 size-1.5 rounded-full bg-[var(--accent)]"
+                      />
+                    )}
+                  </NavLink>
+                </Hint>
+                <Hint label={t('nav.trash')} side="right">
+                  <NavLink
+                    to="/trash"
+                    onMouseEnter={() => handleIntentPreload('/trash')}
+                    onTouchStart={() => handleIntentPreload('/trash')}
+                    className="rail-link w-full justify-center px-1"
+                    aria-label={t('nav.trash')}
+                  >
+                    <Trash2 className="size-[17px] shrink-0" />
+                  </NavLink>
+                </Hint>
                 <Hint label={t('nav.commandPalette')} side="right">
                   <button
                     type="button"
@@ -1267,18 +1221,74 @@ function AppShell() {
                     </span>
                     <kbd className="font-mono text-[10px]">⌘K</kbd>
                   </button>
+                  <Hint label={inboxCount > 0 ? `${t('nav.inbox')} · ${inboxCount}` : t('nav.inbox')} side="right">
+                    <NavLink
+                      to="/inbox"
+                      aria-label={t('nav.inbox')}
+                      onMouseEnter={() => handleIntentPreload('/inbox')}
+                      onTouchStart={() => handleIntentPreload('/inbox')}
+                      className="relative grid size-7 shrink-0 place-items-center rounded-[6px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--fg)]"
+                    >
+                      <Inbox className="size-3.5" />
+                      {inboxCount > 0 && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-[var(--accent)] ring-1 ring-[var(--surface)]"
+                        />
+                      )}
+                    </NavLink>
+                  </Hint>
+                  <Hint label={t('nav.trash')} side="right">
+                    <NavLink
+                      to="/trash"
+                      aria-label={t('nav.trash')}
+                      onMouseEnter={() => handleIntentPreload('/trash')}
+                      onTouchStart={() => handleIntentPreload('/trash')}
+                      className="grid size-7 shrink-0 place-items-center rounded-[6px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--fg)]"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </NavLink>
+                  </Hint>
                   <Hint label={t('nav.shortcutsHint')} side="right">
                     <button
                       type="button"
                       aria-label={t('nav.shortcutsTitle')}
                       onClick={() => setHelpOpen(true)}
-                      className="grid size-7 shrink-0 place-items-center rounded-[6px] border border-[var(--line)] bg-[var(--card-2)] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--fg)]"
+                      className="grid size-7 shrink-0 place-items-center rounded-[6px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--fg)]"
                     >
                       <HelpCircle className="size-3.5" />
                     </button>
                   </Hint>
                 </div>
                 <div className="flex flex-col items-center gap-1 lg:hidden">
+                  <Hint label={inboxCount > 0 ? `${t('nav.inbox')} · ${inboxCount}` : t('nav.inbox')} side="right">
+                    <NavLink
+                      to="/inbox"
+                      onMouseEnter={() => handleIntentPreload('/inbox')}
+                      onTouchStart={() => handleIntentPreload('/inbox')}
+                      className="rail-link relative w-full justify-center px-1"
+                      aria-label={t('nav.inbox')}
+                    >
+                      <Inbox data-no-duotone="1" className="size-[17px] shrink-0" />
+                      {inboxCount > 0 && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-1.5 right-2 size-1.5 rounded-full bg-[var(--accent)]"
+                        />
+                      )}
+                    </NavLink>
+                  </Hint>
+                  <Hint label={t('nav.trash')} side="right">
+                    <NavLink
+                      to="/trash"
+                      onMouseEnter={() => handleIntentPreload('/trash')}
+                      onTouchStart={() => handleIntentPreload('/trash')}
+                      className="rail-link w-full justify-center px-1"
+                      aria-label={t('nav.trash')}
+                    >
+                      <Trash2 className="size-[17px] shrink-0" />
+                    </NavLink>
+                  </Hint>
                   <Hint label={t('nav.commandPalette')} side="right">
                     <button
                       type="button"
@@ -1338,12 +1348,12 @@ function AppShell() {
         >
           <div
             aria-hidden="true"
-            className="mac-titlebar-drag mac-titlebar-surface sticky top-0 z-20 hidden w-full shrink-0 md:block"
+            className="mac-titlebar-drag mac-titlebar-surface sticky top-0 z-[var(--z-topbar)] hidden w-full shrink-0 md:block"
           />
           {/* Mobile (<768px) Seamless Native Top Bar (fuses into pushed subpage nav bar) */}
           <header
             ref={mobileHeaderRef}
-            className="mobile-topbar fixed inset-x-0 top-0 z-30 flex h-[var(--mobile-top-offset)] items-end justify-between gap-2 border-b pr-[calc(16px+env(safe-area-inset-right))] pl-[calc(16px+env(safe-area-inset-left))] md:hidden"
+            className="mobile-topbar fixed inset-x-0 top-0 z-[var(--z-topbar)] flex h-[var(--mobile-top-offset)] items-end justify-between gap-2 border-b pr-[calc(16px+env(safe-area-inset-right))] pl-[calc(16px+env(safe-area-inset-left))] md:hidden"
             style={{
               paddingTop: 'var(--mobile-safe-top)',
             }}
@@ -1353,9 +1363,9 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={subpage.onBack}
-                  className="inline-flex h-8 max-w-full justify-self-start items-center gap-0.5 rounded-full border border-[var(--line-2)] bg-[var(--surface)]/92 pl-1.5 pr-3 text-[13.5px] font-medium text-[var(--fg)] shadow-(--shadow-button) transition-[background-color,border-color,transform] duration-[var(--dur-fast)] ease-[var(--ease-out)] hover:border-[var(--line)] active:scale-[0.97] active:bg-[var(--surface-2)]"
+                  className="relative inline-flex h-8 max-w-full justify-self-start items-center gap-0.5 rounded-full border border-[var(--line-2)] bg-[var(--surface)]/92 pl-1.5 pr-3 text-[13.5px] font-medium text-[var(--fg)] shadow-(--shadow-button) transition-[background-color,border-color,transform] duration-[var(--dur-fast)] ease-[var(--ease-out)] after:absolute after:-inset-1.5 after:content-[''] hover:border-[var(--line)] active:scale-[0.97] active:bg-[var(--surface-2)] md:after:hidden"
                 >
-                  <ChevronLeft className="size-4 shrink-0 text-[var(--fg-2)]" strokeWidth={2.2} />
+                  <ChevronLeft className="icon-strong size-4 shrink-0 text-[var(--fg-2)]" />
                   <span className="truncate">{subpage.backLabel}</span>
                 </button>
                 <span className="max-w-[52vw] truncate text-center text-[15.5px] font-semibold tracking-[-0.015em] text-[var(--fg)]">
@@ -1380,7 +1390,7 @@ function AppShell() {
                     onTouchStart={() => handleIntentPreload('/inbox')}
                     onClick={() => navigate('/inbox')}
                     className={cn(
-                      'relative',
+                      'relative after:absolute after:-inset-1.5 after:content-[\'\'] md:after:hidden',
                       location.pathname === '/inbox' &&
                         'bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]',
                     )}
@@ -1400,6 +1410,7 @@ function AppShell() {
                     size="icon-sm"
                     aria-label={t('common.search')}
                     onClick={() => navigate('/search')}
+                    className="relative after:absolute after:-inset-1.5 after:content-[''] md:after:hidden"
                   >
                     <Search className="size-[19px]" />
                   </Button>
@@ -1413,15 +1424,17 @@ function AppShell() {
             <main
               ref={edgeSwipeRef}
               className={cn(
-                'mx-auto flex w-full max-w-[1120px] min-w-0 flex-1 flex-col pt-[calc(var(--mobile-top-offset)+10px)] pr-[calc(16px+env(safe-area-inset-right))] pl-[calc(16px+env(safe-area-inset-left))]',
+                'mx-auto flex w-full min-w-0 flex-1 flex-col pt-[calc(var(--mobile-top-offset)+10px)] pr-[calc(16px+env(safe-area-inset-right))] pl-[calc(16px+env(safe-area-inset-left))]',
+                ['/plan', '/calendar', '/upcoming', '/matrix'].includes(location.pathname)
+                  ? 'max-w-[1120px] md:max-w-[1380px]'
+                  : 'max-w-[1120px]',
                 hideBottomBar
                   ? 'pb-[calc(24px+var(--safe-bottom))]'
                   : 'pb-[calc(62px+var(--safe-bottom-bar))]',
-                'md:pt-[calc(24px+env(safe-area-inset-top)-min(14px,var(--mygo-titlebar-height,0px)))] md:pr-[calc(28px+env(safe-area-inset-right))] md:pb-[calc(28px+env(safe-area-inset-bottom))] md:pl-7 lg:pr-[calc(40px+env(safe-area-inset-right))] lg:pl-10',
+                'md:pt-[calc(22px+var(--desktop-safe-top)-min(12px,var(--mygo-titlebar-height,0px)))] md:pr-[calc(28px+env(safe-area-inset-right))] md:pb-[calc(28px+env(safe-area-inset-bottom))] md:pl-7 lg:pr-[calc(40px+env(safe-area-inset-right))] lg:pl-10',
               )}
             >
               <OfflineBanner />
-              <UpdateBanner />
               <PullToRefresh
                 onRefresh={handlePullRefresh}
                 disabled={Boolean(activeDrawerId || adding || shortcutAdding || moreOpen || helpOpen)}
@@ -1461,7 +1474,7 @@ function AppShell() {
           <SheetContent
             side="bottom"
             showCloseButton={false}
-            className="flex max-h-[86dvh] flex-col gap-0 overflow-hidden bg-[var(--bg)] p-0"
+            className="flex max-h-[min(86dvh,calc(var(--today-vvh,100dvh)-var(--mobile-safe-top)-12px))] flex-col gap-0 overflow-hidden bg-[var(--bg)] p-0"
           >
             <SheetHeader className="shrink-0 px-4 pt-1 pb-2.5">
               <SheetTitle className="text-center text-[15px] font-semibold">
@@ -1512,12 +1525,8 @@ function AppShell() {
                   </Button>
                 </div>
               )}
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {[
-                  { to: '/matrix', label: t('nav.matrix'), icon: LayoutGrid },
-                  { to: '/inbox', label: t('nav.inbox'), icon: Inbox },
-                  { to: '/upcoming', label: t('nav.upcoming'), icon: CalendarClock },
-                  { to: '/history', label: t('nav.historyShort'), icon: History },
                   { to: '/categories', label: t('nav.lists'), icon: FolderKanban },
                   { to: '/tags', label: t('nav.tags'), icon: Tag },
                   { to: '/trash', label: t('nav.trash'), icon: Trash2 },
@@ -1534,28 +1543,57 @@ function AppShell() {
                     }}
                     className={({ isActive }) =>
                       cn(
-                        'flex flex-col items-center justify-center gap-1.5 rounded-[12px] border py-3 text-[11.5px] font-medium transition-colors active:scale-[0.96]',
+                        'relative flex items-center justify-start gap-2.5 rounded-[12px] border px-3 py-2.5 text-[13px] font-medium transition-colors active:scale-[0.97]',
                         isActive
                           ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--accent)]'
                           : 'border-[var(--line)] bg-[var(--surface)] text-[var(--fg)] active:bg-[var(--surface-2)]',
                       )
                     }
                   >
-                    <Icon className="size-[19px] shrink-0" />
-                    <span className="truncate">{label}</span>
+                    {({ isActive }) => (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            'grid size-7 shrink-0 place-items-center rounded-[8px] border',
+                            isActive
+                              ? 'border-[var(--accent-line)] bg-[var(--surface)]/80'
+                              : 'border-[var(--line-2)] bg-[var(--surface-2)]',
+                          )}
+                        >
+                          <Icon className="size-[15px] shrink-0" />
+                        </span>
+                        <span className="truncate">{label}</span>
+                      </>
+                    )}
                   </NavLink>
                 ))}
               </div>
 
-              {categoryList.length > 0 && (
-                <div className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--surface)]">
-                  <div className="section-title border-b border-[var(--line-2)] px-3.5 py-2">
-                    {t('nav.myLists')}
+              {topCategories.length > 0 && (
+                <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3">
+                  <div className="mb-2 flex items-center justify-between px-0.5">
+                    <span className="section-title">{t('nav.myLists')}</span>
+                    {categoryList.length > 4 && (
+                      <button
+                        type="button"
+                        onPointerDown={() => handleIntentPreload('/categories')}
+                        onTouchStart={() => handleIntentPreload('/categories')}
+                        onClick={() => navigateFromMore('/categories')}
+                        className="-my-1.5 -mr-1 inline-flex items-center gap-0.5 px-1 py-1.5 text-[11.5px] font-medium text-[var(--muted)] transition-colors active:text-[var(--fg)]"
+                      >
+                        <span>
+                          {t('common.all')} {categoryList.length}
+                        </span>
+                        <ChevronRight className="size-3.5" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
-                  <div className="divide-y divide-[var(--line-2)]">
-                    {categoryList.slice(0, 6).map((c) => {
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {topCategories.map((c) => {
                       const to = `/search?category=${encodeURIComponent(c.id)}`;
                       const active = activeSearchCategory === c.id;
+                      const count = counts?.categories?.[c.id] ?? 0;
                       return (
                         <Link
                           key={c.id}
@@ -1568,12 +1606,18 @@ function AppShell() {
                             navigateFromMore(to);
                           }}
                           className={cn(
-                            'flex h-11 items-center gap-2.5 px-3.5 text-[14.5px] text-[var(--fg)] active:bg-[var(--surface-2)]',
-                            active && 'bg-[var(--accent-soft)]/50 font-semibold text-[var(--accent)]',
+                            'flex h-10 items-center gap-2 rounded-[10px] border border-[var(--line-2)] bg-[var(--card-2)] px-3 text-[13.5px] text-[var(--fg)] transition-colors active:bg-[var(--surface-2)]',
+                            active &&
+                              'border-[var(--accent-line)] bg-[var(--accent-soft)]/70 font-semibold text-[var(--accent)]',
                           )}
                         >
                           <span className="size-2 shrink-0 rounded-full bg-[var(--accent)]/80" />
-                          <span className="truncate">{c.name}</span>
+                          <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                          {count > 0 && (
+                            <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--muted)]">
+                              {count}
+                            </span>
+                          )}
                         </Link>
                       );
                     })}
@@ -1581,11 +1625,27 @@ function AppShell() {
                 </div>
               )}
 
-              {tagList.length > 0 && (
-                <div className="overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3">
-                  <div className="section-title mb-2 px-0.5">{t('nav.commonTags')}</div>
+              {topTags.length > 0 && (
+                <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3">
+                  <div className="mb-2 flex items-center justify-between px-0.5">
+                    <span className="section-title">{t('nav.commonTags')}</span>
+                    {tagList.length > 6 && (
+                      <button
+                        type="button"
+                        onPointerDown={() => handleIntentPreload('/tags')}
+                        onTouchStart={() => handleIntentPreload('/tags')}
+                        onClick={() => navigateFromMore('/tags')}
+                        className="-my-1.5 -mr-1 inline-flex items-center gap-0.5 px-1 py-1.5 text-[11.5px] font-medium text-[var(--muted)] transition-colors active:text-[var(--fg)]"
+                      >
+                        <span>
+                          {t('common.all')} {tagList.length}
+                        </span>
+                        <ChevronRight className="size-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {tagList.slice(0, 8).map((tag) => {
+                    {topTags.map((tag) => {
                       const to = `/search?tag=${encodeURIComponent(tag.id)}`;
                       const active = activeSearchTag === tag.id;
                       return (
@@ -1600,7 +1660,7 @@ function AppShell() {
                             navigateFromMore(to);
                           }}
                           className={cn(
-                            'inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--card-2)] px-3 text-[12.5px] text-[var(--fg-2)] active:bg-[var(--surface-2)]',
+                            'inline-flex h-[30px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--card-2)] px-2.5 text-[12px] text-[var(--fg-2)] active:bg-[var(--surface-2)]',
                             active &&
                               'border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--fg)]',
                           )}

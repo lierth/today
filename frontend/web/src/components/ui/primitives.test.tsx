@@ -6,6 +6,7 @@ import { EmptyState } from './empty-state';
 import { InlineAlert } from './inline-alert';
 import { InlineQuickForm } from './inline-quick-form';
 import { PageHeader } from './page-header';
+import { SegmentedTabs } from '../SegmentedTabs';
 
 describe('extracted UI primitives', () => {
   it('renders EmptyState with semantic tone badge, description, and action', () => {
@@ -25,7 +26,9 @@ describe('extracted UI primitives', () => {
     expect(screen.getByRole('button', { name: '创建第一个习惯' })).toBeTruthy();
 
     const badge = screen.getByTestId('empty-icon').parentElement;
-    expect(badge?.className).toContain('rounded-2xl');
+    expect(badge?.className).toContain('rounded-[14px]');
+    expect(badge?.className).toContain('icon-well-emblem');
+    expect(badge?.className).toContain('border');
     expect(badge?.className).toContain('bg-[var(--q1-soft)]');
     expect(badge?.className).toContain('text-[var(--q1)]');
   });
@@ -108,5 +111,35 @@ describe('extracted UI primitives', () => {
     expect(btn.disabled).toBe(false);
     fireEvent.click(btn);
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports roving tabIndex and arrow/Home/End keyboard navigation in SegmentedTabs', () => {
+    const onChange = vi.fn();
+    render(
+      <SegmentedTabs
+        ariaLabel="视图"
+        value="a"
+        onChange={onChange}
+        options={[
+          { value: 'a', label: '甲' },
+          { value: 'b', label: '乙' },
+          { value: 'c', label: '丙' },
+        ]}
+      />,
+    );
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs[0]!.getAttribute('tabindex')).toBe('0');
+    expect(tabs[1]!.getAttribute('tabindex')).toBe('-1');
+
+    fireEvent.keyDown(tabs[0]!, { key: 'ArrowRight' });
+    expect(onChange).toHaveBeenLastCalledWith('b');
+    expect(document.activeElement).toBe(tabs[1]);
+
+    fireEvent.keyDown(tabs[0]!, { key: 'End' });
+    expect(onChange).toHaveBeenLastCalledWith('c');
+    expect(document.activeElement).toBe(tabs[2]);
+
+    fireEvent.keyDown(tabs[0]!, { key: 'Home' });
+    expect(document.activeElement).toBe(tabs[0]);
   });
 });

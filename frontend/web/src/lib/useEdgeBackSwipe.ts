@@ -100,7 +100,9 @@ export function useEdgeBackSwipe(
       }
       if (
         e.cancelable &&
-        !target?.closest('button, a, input, textarea, select, [role="button"], [role="tab"]')
+        !target?.closest(
+          'button, a, input, textarea, select, label, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="combobox"]',
+        )
       ) {
         e.preventDefault();
       }

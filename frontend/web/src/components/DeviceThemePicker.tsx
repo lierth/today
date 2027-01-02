@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Badge } from './ui/badge';
 import { Collapsible } from './ui/collapsible';
 import { Panel } from './ui/panel';
+import { SegmentedTabs } from './SegmentedTabs';
 import { cn } from '@/lib/utils';
 
 const BOARD_THEMES: {
@@ -310,43 +311,17 @@ export function DeviceThemePicker() {
 
         <Collapsible open={expanded}>
           <div className="space-y-3 border-t border-[var(--line-2)] p-3.5">
-            <div
-              className="flex flex-wrap items-center gap-1"
-              role="tablist"
-              aria-label={t('boardTheme.scopeAria')}
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={targetDeviceId === '__global__'}
-                onClick={() => setTargetDeviceId('__global__')}
-                className={cn(
-                  'rounded-[5px] border px-2 py-0.5 text-[11px] font-medium transition-colors',
-                  targetDeviceId === '__global__'
-                    ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--ink-fg)]'
-                    : 'border-[var(--line)] bg-[var(--surface)] text-[var(--fg-2)]',
-                )}
-              >
-                {t('boardTheme.globalDefault')}
-              </button>
-              {deviceList.map((dev) => (
-                <button
-                  key={dev.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={targetDeviceId === dev.id}
-                  onClick={() => setTargetDeviceId(dev.id)}
-                  className={cn(
-                    'rounded-[5px] border px-2 py-0.5 text-[11px] font-medium transition-colors',
-                    targetDeviceId === dev.id
-                      ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--ink-fg)]'
-                      : 'border-[var(--line)] bg-[var(--surface)] text-[var(--fg-2)]',
-                  )}
-                >
-                  {dev.name}
-                </button>
-              ))}
-            </div>
+            {deviceList.length > 0 && (
+              <SegmentedTabs
+                ariaLabel={t('boardTheme.scopeAria')}
+                value={targetDeviceId}
+                onChange={setTargetDeviceId}
+                options={[
+                  { value: '__global__', label: t('boardTheme.globalDefault') },
+                  ...deviceList.map((dev) => ({ value: dev.id, label: dev.name })),
+                ]}
+              />
+            )}
 
             {hasExpanded && (
               <ThemeGrid

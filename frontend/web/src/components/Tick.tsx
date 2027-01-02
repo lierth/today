@@ -8,7 +8,6 @@ import {
   QUADRANT_META,
 } from '@/lib/priority';
 import { haptic } from '@/lib/haptics';
-import { burstCheckSpark } from '@/lib/overdrive';
 import { useI18n } from '@/lib/i18n';
 
 export function Tick({
@@ -54,7 +53,6 @@ export function Tick({
         e.stopPropagation();
         if (!done) {
           haptic('success');
-          burstCheckSpark(e.currentTarget);
         }
         onToggle(!done);
       }}

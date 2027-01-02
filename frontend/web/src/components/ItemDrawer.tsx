@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Pin, PinOff, Repeat, Timer, Trash2, Watch, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Ban, Pin, PinOff, Repeat, RotateCcw, Timer, Trash2, Watch, X } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Item } from '@today/shared';
 import { itemClock } from '@/lib/schedule';
 import { api, formatUserError, type ItemPatchBody } from '@/lib/api';
-import { keys, useDeleteItem, usePatchItem, useStartFocus } from '@/lib/queries';
+import { keys, useDeleteItem, usePatchItem, useSetItemStatus, useStartFocus } from '@/lib/queries';
 import { haptic } from '@/lib/haptics';
 import { useI18n } from '@/lib/i18n';
 import { isFinePointer, useModalHistory } from '@/lib/useModalHistory';
 import { Button } from '@/components/ui/button';
+import { InlineAlert } from '@/components/ui/inline-alert';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -99,6 +100,7 @@ export function ItemDrawer({
   const item = useQuery({ queryKey: keys.item(id), queryFn: () => api.item(id) });
   const patch = usePatchItem(id);
   const remove = useDeleteItem();
+  const setStatus = useSetItemStatus();
   const startFocus = useStartFocus();
   const { t } = useI18n();
   const confirm = useConfirm();
@@ -118,10 +120,34 @@ export function ItemDrawer({
     return 380;
   });
   const [resizing, setResizing] = useState(false);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = null;
+    };
+  }, []);
+
+  const persistDockWidth = (width: number) => {
+    try {
+      window.localStorage.setItem('today-detail-width', String(width));
+    } catch {
+      // Ignore storage access errors.
+    }
+  };
 
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.preventDefault();
+    resizeCleanupRef.current?.();
+    const target = e.currentTarget;
+    const pointerId = e.pointerId;
+    try {
+      target.setPointerCapture?.(pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer capture support.
+    }
     const startX = e.clientX;
     const startWidth = dockWidth;
     let latest = startWidth;
@@ -132,20 +158,35 @@ export function ItemDrawer({
       latest = Math.min(560, Math.max(320, Math.round(startWidth + delta)));
       setDockWidth(latest);
     };
-    const onUp = () => {
+    const cleanup = () => {
       setResizing(false);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       try {
-        window.localStorage.setItem('today-detail-width', String(latest));
+        target.releasePointerCapture?.(pointerId);
       } catch {
-        // Ignore storage access errors.
+        // Ignore if pointer already released.
       }
+      if (resizeCleanupRef.current === cleanup) resizeCleanupRef.current = null;
     };
+    const onUp = () => {
+      cleanup();
+      persistDockWidth(latest);
+    };
+    resizeCleanupRef.current = cleanup;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
+  };
+
+  const handleResizeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const delta = e.key === 'ArrowLeft' ? 20 : -20;
+    const next = Math.min(560, Math.max(320, dockWidth + delta));
+    setDockWidth(next);
+    persistDockWidth(next);
   };
 
   useEffect(() => {
@@ -286,7 +327,7 @@ export function ItemDrawer({
       )}
       <fieldset
         disabled={saving}
-        className="min-w-0 flex-1 space-y-3 overflow-y-auto px-4 pt-3 pb-3"
+        className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto px-4 pt-3 pb-3"
       >
               {!currentInbox &&
                 (row.series_id ? (
@@ -399,26 +440,53 @@ export function ItemDrawer({
               />
             </fieldset>
             {saveError && (
-              <p className="mx-4 mb-2 shrink-0 text-[12px] text-[var(--error)]" role="alert">
+              <InlineAlert variant="inline" className="mx-4 mb-2 shrink-0">
                 {saveError}
-              </p>
+              </InlineAlert>
             )}
             <div
               className={cn(
                 'flex shrink-0 items-center justify-between gap-2 border-t border-[var(--line-2)] bg-[var(--surface)] px-4',
-                isDesktop ? 'py-3' : 'pt-3 pb-[var(--safe-bottom)]',
+                isDesktop
+                  ? 'pt-3 pb-[max(12px,env(safe-area-inset-bottom))]'
+                  : 'pt-3 pb-[var(--safe-bottom)]',
               )}
             >
-              <Button
-                type="button"
-                variant="destructiveOutline"
-                size={isDesktop ? 'sm' : 'default'}
-                aria-label={t('drawer.deleteTaskAria')}
-                disabled={saving || remove.isPending || patch.isPending}
-                onClick={() => remove.mutate(row, { onSuccess: () => handleClose() })}
-              >
-                <Trash2 className="size-3.5" /> {t('common.delete')}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="destructiveOutline"
+                  size={isDesktop ? 'sm' : 'default'}
+                  aria-label={t('drawer.deleteTaskAria')}
+                  disabled={saving || remove.isPending || patch.isPending || setStatus.isPending}
+                  onClick={() => remove.mutate(row, { onSuccess: () => handleClose() })}
+                >
+                  <Trash2 className="size-3.5" /> {t('common.delete')}
+                </Button>
+                {Boolean(row.rrule || row.series_id) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size={isDesktop ? 'sm' : 'default'}
+                    disabled={saving || remove.isPending || patch.isPending || setStatus.isPending}
+                    onClick={() =>
+                      setStatus.mutate({
+                        item: row,
+                        status: row.status === 'cancelled' ? 'open' : 'cancelled',
+                      })
+                    }
+                  >
+                    {row.status === 'cancelled' ? (
+                      <RotateCcw className="size-3.5" />
+                    ) : (
+                      <Ban className="size-3.5" />
+                    )}
+                    {row.status === 'cancelled'
+                      ? t('item.restoreOccurrence')
+                      : t('item.skipOccurrence')}
+                  </Button>
+                )}
+              </div>
               <div className="flex items-center gap-2">
                 {dirty && (
                   <span role="status" className="hidden text-[11px] text-[var(--muted)] sm:inline">
@@ -462,9 +530,9 @@ export function ItemDrawer({
               </div>
             )}
             {item.error ? (
-              <p role="alert" className="pr-8 text-[13px] text-[var(--error)]">
+              <InlineAlert variant="inline" className="pr-8 text-[13px]">
                 {formatUserError(item.error)}
-              </p>
+              </InlineAlert>
             ) : (
               <div className="space-y-4" role="status" aria-label={t('drawer.loadingAria')}>
                 <div className="border-b border-[var(--line-2)] pb-3 pr-8">
@@ -495,20 +563,22 @@ export function ItemDrawer({
         data-drawer="item"
         style={{ width: `${dockWidth}px` }}
         className={cn(
-          'relative hidden xl:sticky xl:top-0 xl:flex xl:h-[calc(var(--app-vh)+var(--bottom-fix,0px))] xl:shrink-0 xl:flex-col xl:overflow-hidden xl:border-l xl:border-[var(--line)] xl:bg-[var(--surface)]',
+          'relative hidden xl:sticky xl:top-[var(--desktop-top-offset)] xl:flex xl:h-[calc(var(--app-vh)-var(--desktop-top-offset)+var(--bottom-fix,0px))] xl:shrink-0 xl:flex-col xl:overflow-hidden xl:border-l xl:border-[var(--line)] xl:bg-[var(--surface)] xl:pr-[env(safe-area-inset-right)]',
           resizing && 'select-none',
         )}
       >
         <div
           role="separator"
+          tabIndex={0}
           aria-orientation="vertical"
           aria-label={t('drawer.resizeAria')}
           aria-valuemin={320}
           aria-valuemax={560}
           aria-valuenow={dockWidth}
           onPointerDown={startResize}
+          onKeyDown={handleResizeKeyDown}
           className={cn(
-            'absolute inset-y-0 left-0 z-20 w-[6px] -translate-x-1/2 cursor-col-resize transition-colors hover:bg-[var(--accent)]/40',
+            'absolute inset-y-0 left-0 z-20 w-[6px] -translate-x-1/2 cursor-col-resize transition-colors hover:bg-[var(--accent)]/40 focus-visible:bg-[var(--accent)]/55 focus-visible:outline-none',
             resizing && 'bg-[var(--accent)]/55',
           )}
         />
@@ -537,8 +607,8 @@ export function ItemDrawer({
         className={cn(
           'flex flex-col gap-0 overflow-hidden bg-[var(--surface)] p-0',
           isDesktop
-            ? 'h-[calc(var(--app-vh)+var(--bottom-fix,0px))] w-[min(460px,100vw)] max-w-none pr-[env(safe-area-inset-right)] sm:max-w-none'
-            : 'max-h-[90dvh] rounded-t-[20px]',
+            ? 'h-[calc(var(--app-vh)+var(--bottom-fix,0px))] w-[min(460px,100vw)] max-w-none pt-[var(--desktop-top-offset)] pr-[env(safe-area-inset-right)] sm:max-w-none'
+            : 'max-h-[min(88dvh,calc(var(--today-vvh,100dvh)-var(--mobile-safe-top)-12px))] rounded-t-[20px]',
         )}
       >
         <SheetTitle className="sr-only">{t('drawer.panelAria')}</SheetTitle>

@@ -273,7 +273,15 @@ export function ItemActionSheet({
                 ) : (
                   <Ban className="size-4 text-[var(--muted)]" />
                 )}
-                <span>{item.status === 'cancelled' ? t('common.restoreOpen') : t('common.abandon')}</span>
+                <span>
+                  {item.status === 'cancelled'
+                    ? t(
+                        item.rrule || item.series_id
+                          ? 'item.restoreOccurrence'
+                          : 'common.restoreOpen',
+                      )
+                    : t(item.rrule || item.series_id ? 'item.skipOccurrence' : 'common.abandon')}
+                </span>
               </button>
 
               <button

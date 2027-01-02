@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { App } from './App';
 import { Toaster } from './components/ui/sonner';
+import { UpdateBanner } from './components/UpdateBanner';
 import { Skeleton, TaskListSkeleton } from './components/ui/skeleton';
 import { routePages } from './lib/preload';
 import { installPreloadErrorRecovery, registerServiceWorker } from './lib/pwa';
@@ -16,13 +17,10 @@ import './index.css';
 
 const {
   TodayPage,
+  PlanPage,
   InboxPage,
-  UpcomingPage,
-  CalendarPage,
-  MatrixPage,
   HabitsPage,
   DaysPage,
-  HistoryPage,
   SearchPage,
   CategoriesPage,
   TagsPage,
@@ -79,13 +77,15 @@ createRoot(document.getElementById('root')!).render(
               <Routes>
                 <Route element={<App />}>
                   <Route index element={<TodayPage />} />
+                  <Route path="/plan" element={<PlanPage />} />
                   <Route path="/inbox" element={<InboxPage />} />
-                  <Route path="/upcoming" element={<UpcomingPage />} />
-                  <Route path="/calendar" element={<CalendarPage />} />
-                  <Route path="/matrix" element={<MatrixPage />} />
+                  <Route path="/upcoming" element={<PlanPage defaultView="upcoming" />} />
+                  <Route path="/calendar" element={<PlanPage defaultView="calendar" />} />
+                  <Route path="/matrix" element={<PlanPage defaultView="matrix" />} />
                   <Route path="/habits" element={<HabitsPage />} />
                   <Route path="/days" element={<DaysPage />} />
-                  <Route path="/history" element={<HistoryPage />} />
+                  <Route path="/subscriptions" element={<DaysPage initialTab="subscriptions" />} />
+                  <Route path="/history" element={<HabitsPage initialTab="review" />} />
                   <Route path="/search" element={<SearchPage />} />
                   <Route path="/categories" element={<CategoriesPage />} />
                   <Route path="/tags" element={<TagsPage />} />
@@ -96,6 +96,7 @@ createRoot(document.getElementById('root')!).render(
             </Suspense>
           </BrowserRouter>
           <Toaster />
+          <UpdateBanner />
           </ConfirmProvider>
         </I18nProvider>
       </QueryClientProvider>

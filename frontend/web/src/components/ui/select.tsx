@@ -37,7 +37,7 @@ function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform duration-150 group-data-[state=open]:rotate-180 group-data-[state=open]:text-foreground" />
+        <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform duration-[200ms] ease-[var(--ease-out)] group-data-[state=open]:rotate-180 group-data-[state=open]:text-foreground" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
@@ -55,7 +55,7 @@ function SelectContent({
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
-          'relative z-50 max-h-(--radix-select-content-available-height) max-w-[calc(100vw-1.5rem)] origin-(--radix-select-content-transform-origin) overflow-hidden rounded-[12px] md:rounded-[11px] border border-[var(--line-strong)] bg-[color-mix(in_srgb,var(--popover-bg)_88%,transparent)] backdrop-blur-xl backdrop-saturate-150 shadow-[0_18px_44px_rgba(0,0,0,0.28),0_2px_8px_rgba(0,0,0,0.14),inset_0_1px_0_rgba(255,255,255,0.14)] text-foreground',
+          'relative z-[var(--z-overlay)] max-h-(--radix-select-content-available-height) max-w-[calc(100vw-1.5rem)] origin-(--radix-select-content-transform-origin) overflow-hidden rounded-[12px] md:rounded-[11px] border border-[var(--line-strong)] bg-[color-mix(in_srgb,var(--popover-bg)_88%,transparent)] [backdrop-filter:var(--glass-popover)] [-webkit-backdrop-filter:var(--glass-popover)] shadow-[var(--shadow-popover)] text-foreground',
           className,
         )}
         sideOffset={6}

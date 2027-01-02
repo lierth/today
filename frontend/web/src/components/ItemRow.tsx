@@ -103,17 +103,19 @@ function ItemRowImpl({
   const sub = subtaskProgress(item);
   const reminder = formatReminderShort(item.reminder_at);
   const tags = item.tags ?? [];
+  const isRecurring = Boolean(item.rrule || item.series_id);
 
   const hasMeta =
     Boolean(category) ||
     tags.length > 0 ||
     Boolean(sub) ||
-    Boolean(item.rrule || item.series_id) ||
+    isRecurring ||
     Boolean(reminder) ||
     Boolean(item.pinned);
 
   const canSwipe = isMobile && item.status !== 'cancelled' && !compact;
-  const maxLeft = onMoveTomorrow ? 132 : 72;
+  const showSkipSwipe = isRecurring && Boolean(onToggleCancelled);
+  const maxLeft = onMoveTomorrow || showSkipSwipe ? 132 : 72;
 
   const [swipeX, setSwipeX] = useState(0);
   const [swiping, setSwiping] = useState(false);
@@ -411,12 +413,18 @@ function ItemRowImpl({
               )}
               {reminder && (
                 <span className="inline-flex items-center gap-0.5 tabular-nums text-[var(--q2)]">
-                  <Bell className="size-3" />
+                  <Bell
+                    className="size-3"
+                    fill="color-mix(in srgb, currentColor 22%, transparent)"
+                  />
                   {reminder}
                 </span>
               )}
               {(item.rrule || item.series_id) && (
-                <span className="inline-flex items-center gap-0.5" aria-label={t('item.recurringAria')}>
+                <span
+                  className="inline-flex items-center gap-0.5 text-[var(--muted)]"
+                  aria-label={t('item.recurringAria')}
+                >
                   <Repeat className="size-3" />
                 </span>
               )}
@@ -425,7 +433,10 @@ function ItemRowImpl({
                   className="inline-flex items-center gap-0.5 text-[var(--accent)]"
                   aria-label={t('item.pinnedAria')}
                 >
-                  <Pin className="size-3" />
+                  <Pin
+                    className="size-3"
+                    fill="color-mix(in srgb, currentColor 30%, transparent)"
+                  />
                 </span>
               )}
             </span>
@@ -468,7 +479,7 @@ function ItemRowImpl({
             <Button
               variant="ghost"
               size="icon-sm"
-              className="text-[var(--muted)]"
+              className="border border-transparent text-[var(--muted)] transition-[opacity,background-color,border-color,color] duration-[var(--dur-fast)] ease-[var(--ease-out)] hover:border-[var(--line)] hover:bg-[var(--surface-2)] hover:text-[var(--fg)] data-[state=open]:border-[var(--line)] data-[state=open]:bg-[var(--surface-2)] data-[state=open]:opacity-100 md:opacity-35 md:group-hover:opacity-100 md:focus-visible:opacity-100"
               aria-label={t('item.moreActionsAria', { title: item.title })}
             >
               <Ellipsis className="size-4" />
@@ -493,7 +504,9 @@ function ItemRowImpl({
                   ) : (
                     <Ban className="size-4" />
                   )}
-                  {item.status === 'cancelled' ? t('common.restoreOpen') : t('common.abandon')}
+                  {item.status === 'cancelled'
+                    ? t(isRecurring ? 'item.restoreOccurrence' : 'common.restoreOpen')
+                    : t(isRecurring ? 'item.skipOccurrence' : 'common.abandon')}
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
@@ -542,7 +555,7 @@ function ItemRowImpl({
         <div
           aria-hidden
           className={cn(
-            'absolute inset-y-0 left-0 flex w-24 items-center pl-4 text-white transition-colors',
+            'absolute inset-y-0 left-0 flex w-24 items-center pl-4 text-[var(--accent-fg)] transition-colors',
             swipeX >= RIGHT_TRIGGER ? 'bg-[var(--success)]' : 'bg-[var(--success)]/75',
           )}
         >
@@ -553,7 +566,7 @@ function ItemRowImpl({
       {/* Left-swipe action buttons */}
       {leftActive && (
         <div className="absolute inset-y-0 right-0 flex items-stretch md:hidden">
-          {onMoveTomorrow && (
+          {onMoveTomorrow ? (
             <button
               type="button"
               data-swipe-action="tomorrow"
@@ -561,12 +574,25 @@ function ItemRowImpl({
                 closeSwipe();
                 onMoveTomorrow();
               }}
-              className="flex w-[64px] flex-col items-center justify-center gap-0.5 bg-[var(--q3)] text-[11px] font-semibold text-white active:brightness-90"
+              className="flex w-[64px] flex-col items-center justify-center gap-0.5 bg-[var(--q3)] text-[11px] font-semibold text-[var(--accent-fg)] active:brightness-90"
             >
               <Sunrise className="size-4" />
               <span>{t('common.tomorrow')}</span>
             </button>
-          )}
+          ) : showSkipSwipe ? (
+            <button
+              type="button"
+              data-swipe-action="skip-once"
+              onClick={() => {
+                closeSwipe();
+                onToggleCancelled?.();
+              }}
+              className="flex w-[64px] flex-col items-center justify-center gap-0.5 bg-[var(--q3)] text-[11px] font-semibold text-[var(--accent-fg)] active:brightness-90"
+            >
+              <Ban className="size-4" />
+              <span>{t('item.skipOnce')}</span>
+            </button>
+          ) : null}
           <button
             type="button"
             data-swipe-action="delete"
@@ -574,7 +600,7 @@ function ItemRowImpl({
               closeSwipe();
               onDelete();
             }}
-            className="flex w-[68px] flex-col items-center justify-center gap-0.5 bg-[var(--error)] text-[11px] font-semibold text-white active:brightness-90"
+            className="flex w-[68px] flex-col items-center justify-center gap-0.5 bg-[var(--error)] text-[11px] font-semibold text-[var(--accent-fg)] active:brightness-90"
           >
             <Trash2 className="size-4" />
             <span>{t('common.delete')}</span>
@@ -601,6 +627,32 @@ function areItemRowPropsEqual(prev: ItemRowProps, next: ItemRowProps): boolean {
   const a = prev.item;
   const b = next.item;
   if (a === b) return true;
+  const prevSubs = a.subtasks ?? [];
+  const nextSubs = b.subtasks ?? [];
+  if (prevSubs.length !== nextSubs.length) return false;
+  let prevDone = 0;
+  let nextDone = 0;
+  for (let i = 0; i < prevSubs.length; i++) {
+    if (prevSubs[i]?.done) prevDone++;
+    if (nextSubs[i]?.done) nextDone++;
+  }
+  if (prevDone !== nextDone) return false;
+
+  const prevTags = a.tags ?? [];
+  const nextTags = b.tags ?? [];
+  if (prevTags !== nextTags) {
+    if (prevTags.length !== nextTags.length) return false;
+    for (let i = 0; i < prevTags.length; i++) {
+      if (
+        prevTags[i]?.id !== nextTags[i]?.id ||
+        prevTags[i]?.name !== nextTags[i]?.name ||
+        prevTags[i]?.color !== nextTags[i]?.color
+      ) {
+        return false;
+      }
+    }
+  }
+
   return (
     a.id === b.id &&
     a.updated_at === b.updated_at &&
@@ -616,8 +668,8 @@ function areItemRowPropsEqual(prev: ItemRowProps, next: ItemRowProps): boolean {
     a.category_id === b.category_id &&
     a.starts_at === b.starts_at &&
     a.reminder_at === b.reminder_at &&
-    (a.subtasks?.length ?? 0) === (b.subtasks?.length ?? 0) &&
-    (a.tags?.length ?? 0) === (b.tags?.length ?? 0)
+    a.rrule === b.rrule &&
+    a.series_id === b.series_id
   );
 }
 
