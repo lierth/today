@@ -2,7 +2,7 @@
   "name": "Today",
   "slug": "today",
   "identifier": "com.lierth.today",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "main": ".",
   "icon": "resources/icon.png",
   "urlSchemes": [
