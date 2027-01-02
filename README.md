@@ -36,20 +36,34 @@
       <sub>Slate 浅色主题</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/desktop-stats-dark.png" alt="统计与历史图表" width="100%" /><br />
-      <sub>统计与历史图表</sub>
+      <img src="docs/screenshots/desktop-timeline-dark.png" alt="全局弹性时间轴" width="100%" /><br />
+      <sub>全局弹性时间轴</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-subscriptions-dark.png" alt="订阅管理与实时汇率" width="100%" /><br />
+      <sub>订阅管理与实时汇率</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-stats-dark.png" alt="任务复盘与统计图表" width="100%" /><br />
+      <sub>任务复盘与统计图表</sub>
     </td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/mobile-today-dark.png" alt="手机 PWA 今天" width="280" /><br />
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile-today-dark.png" alt="手机 PWA 今天" width="240" /><br />
       <sub>手机 PWA · 今天</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/mobile-habits-dark.png" alt="手机 PWA 习惯打卡" width="280" /><br />
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile-matrix-dark.png" alt="手机 PWA 四象限" width="240" /><br />
+      <sub>手机 PWA · 四象限</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile-habits-dark.png" alt="手机 PWA 习惯打卡" width="240" /><br />
       <sub>手机 PWA · 习惯打卡</sub>
     </td>
   </tr>

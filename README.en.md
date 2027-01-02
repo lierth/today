@@ -36,20 +36,34 @@
       <sub>Slate Light Theme</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/desktop-stats-dark.png" alt="Stats & History Charts" width="100%" /><br />
-      <sub>Stats &amp; History Charts</sub>
+      <img src="docs/screenshots/desktop-timeline-dark.png" alt="Global Elastic Timeline" width="100%" /><br />
+      <sub>Global Elastic Timeline</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-subscriptions-dark.png" alt="Subscriptions & Live FX Rates" width="100%" /><br />
+      <sub>Subscriptions &amp; Live FX Rates</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-stats-dark.png" alt="Stats & Review Charts" width="100%" /><br />
+      <sub>Stats &amp; Review Charts</sub>
     </td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/mobile-today-dark.png" alt="Mobile PWA Today" width="280" /><br />
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile-today-dark.png" alt="Mobile PWA Today" width="240" /><br />
       <sub>Mobile PWA · Today</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/mobile-habits-dark.png" alt="Mobile PWA Habits" width="280" /><br />
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile-matrix-dark.png" alt="Mobile PWA Eisenhower Matrix" width="240" /><br />
+      <sub>Mobile PWA · Matrix</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile-habits-dark.png" alt="Mobile PWA Habits" width="240" /><br />
       <sub>Mobile PWA · Habits</sub>
     </td>
   </tr>
