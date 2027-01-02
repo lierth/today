@@ -336,6 +336,8 @@
     flex-direction: column;
     gap: 15px;
     min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0 36px 24px;
   }
   .hero {
@@ -445,7 +447,12 @@
     font-family: inherit;
     font-size: 12.5px;
     outline: none;
-    transition: border-color var(--dur-fast) var(--ease);
+    -webkit-user-select: text;
+    user-select: text;
+    caret-color: var(--accent);
+    transition:
+      border-color var(--dur-fast) var(--ease),
+      box-shadow var(--dur-fast) var(--ease);
   }
   .field input:focus {
     border-color: var(--accent);

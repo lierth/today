@@ -15,6 +15,7 @@
 
 <style>
   .card {
+    flex-shrink: 0;
     background: var(--surface);
     border-radius: var(--radius-surface);
     overflow: hidden;

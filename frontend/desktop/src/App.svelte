@@ -69,6 +69,7 @@
   ]);
 
   let tab = $state<PanelTab>('today');
+  let activeQuad = $state<'q1' | 'q2' | 'q3' | 'q4'>('q1');
   let view = $state<TodayView | null>(null);
   let inboxItems = $state<Item[]>([]);
   let matrixView = $state<MatrixView>({ q1: [], q2: [], q3: [], q4: [] });
@@ -103,6 +104,11 @@
   const allHabitsDone = $derived(todayHabits.length > 0 && todayHabits.every((h) => h.done_today));
   const highlightDays = $derived(view?.days ?? []);
   const visibleDays = $derived(highlightDays.slice(0, 2));
+  const totalMatrixCount = $derived(
+    QUAD_META.reduce((sum, q) => sum + (matrixView[q.key]?.length ?? 0), 0),
+  );
+  const activeQuadMeta = $derived(QUAD_META.find((q) => q.key === activeQuad) ?? QUAD_META[0]);
+  const activeQuadList = $derived(matrixView[activeQuad] ?? []);
   const tabIndex = $derived(tab === 'today' ? 0 : tab === 'inbox' ? 1 : 2);
 
   $effect(() => {
@@ -489,8 +495,9 @@
           disabled={refreshing}
           onclick={refresh}
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path class:spinning={refreshing} d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V5.2h-2.6" />
+          <svg class:spinning={refreshing} viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+            <path d="M21 3v5h-5" />
           </svg>
         </button>
         <button type="button" class="icon" aria-label={$t('app.openFullWeb')} onclick={openFullWeb}>
@@ -921,84 +928,129 @@
         {/if}
       {:else}
         {#if tabLoading && !matrixLoaded}
-          <div class="sk-matrix" role="status" aria-label={$t('app.loadingMatrix')}>
-            {#each QUAD_META as q (q.key)}
-              <Card>
-                <div class="sk-quad">
-                  <div class="sk-quad-head">
-                    <span class="ui-skeleton sk-badge"></span>
+          <div class="sk-matrix-view" role="status" aria-label={$t('app.loadingMatrix')}>
+            <div class="sk-matrix">
+              {#each QUAD_META as q (q.key)}
+                <div class="sk-quad-tab">
+                  <div class="sk-quad-tab-head">
+                    <span class="ui-skeleton sk-dot"></span>
                     <span class="ui-skeleton sk-qtitle"></span>
+                    <span class="ui-skeleton sk-badge"></span>
                   </div>
-                  <div class="sk-row">
-                    <span class="ui-skeleton sk-check"></span>
-                    <span class="ui-skeleton sk-title"></span>
-                  </div>
+                  <span class="ui-skeleton sk-bar"></span>
                 </div>
-              </Card>
-            {/each}
+              {/each}
+            </div>
+            <Card>
+              <div class="sk-quad">
+                <div class="sk-quad-head">
+                  <span class="ui-skeleton sk-dot"></span>
+                  <span class="ui-skeleton sk-qtitle"></span>
+                </div>
+                <div class="sk-row">
+                  <span class="ui-skeleton sk-check"></span>
+                  <span class="ui-skeleton sk-title"></span>
+                </div>
+                <div class="sk-row">
+                  <span class="ui-skeleton sk-check"></span>
+                  <span class="ui-skeleton sk-title"></span>
+                </div>
+              </div>
+            </Card>
           </div>
         {:else}
-          <div class="scroll matrix-scroll">
+          <div class="quad-switcher" role="group" aria-label={$t('app.tabMatrix')}>
             {#each QUAD_META as q (q.key)}
               {@const list = matrixView[q.key] ?? []}
-              <Card>
-                <div class="quad-head" style:background={q.soft}>
+              {@const ratio = totalMatrixCount > 0 ? Math.round((list.length / totalMatrixCount) * 100) : 0}
+              {@const selected = activeQuad === q.key}
+              <button
+                type="button"
+                class="quad-tab"
+                class:active={selected}
+                aria-pressed={selected}
+                style:--quad-color={q.color}
+                style:--quad-soft={q.soft}
+                onclick={() => (activeQuad = q.key)}
+              >
+                <span class="quad-tab-head">
                   <span class="quad-dot" style:background={q.color} aria-hidden="true"></span>
-                  <span class="quad-title" style:color={q.color}>{q.label}</span>
-                  <span class="quad-count">{list.length}</span>
-                </div>
-                {#if list.length === 0}
-                  <p class="quad-empty">{$t('app.quadEmpty')}</p>
-                {:else}
-                  {#each list as item, i (item.id)}
-                    <div
-                      class="item"
-                      class:done={item.done}
-                      style:--row-delay={`${Math.min(i * 25, 150)}ms`}
-                    >
-                      <Check
-                        checked={item.done}
-                        priority={itemPriority(item)}
-                        disabled={pending.includes(item.id)}
-                        label={item.done ? $t('app.markUndoneTitle', { title: item.title }) : $t('app.markDoneTitle', { title: item.title })}
-                        onchange={(next) => toggle(item.id, next)}
-                      />
-                      <button
-                        type="button"
-                        class="label"
-                        onclick={() => void Panel.openPage(`/?item=${encodeURIComponent(item.id)}`)}
-                      >
-                        <span class="title">{item.title}</span>
-                        {#if item.subtask_total > 0}
-                          <span class="sub-ratio">{item.subtask_done}/{item.subtask_total}</span>
-                        {/if}
-                        {#if !item.done && item.reminder}
-                          <span class="reminder" aria-label={$t('app.reminderAria', { time: item.reminder })}>
-                            <svg viewBox="0 0 16 16" aria-hidden="true">
-                              <path d="M8 2a4 4 0 0 0-4 4v2.6L2.8 11h10.4L12 8.6V6a4 4 0 0 0-4-4Z" />
-                              <path d="M6.6 13a1.5 1.5 0 0 0 2.8 0" />
-                            </svg>
-                            <span>{item.reminder}</span>
-                          </span>
-                        {/if}
-                      </button>
-                      <div class="quad-moves" aria-label={$t('app.moveToQuad')}>
-                        {#each QUAD_META.filter((m) => m.num !== q.num) as target (target.num)}
-                          <button
-                            type="button"
-                            class="quad-move"
-                            disabled={pending.includes(item.id)}
-                            onclick={() => moveQuad(item.id, target.num)}
-                          >
-                            {target.code}
-                          </button>
-                        {/each}
-                      </div>
-                    </div>
-                  {/each}
-                {/if}
-              </Card>
+                  <span class="quad-tab-label">{q.label}</span>
+                  <span class="quad-tab-count">{list.length}</span>
+                </span>
+                <span class="quad-tab-track" aria-hidden="true">
+                  <span class="quad-tab-fill" style:width={`${ratio}%`}></span>
+                </span>
+              </button>
             {/each}
+          </div>
+
+          <div class="scroll matrix-scroll">
+            {#key activeQuad}
+              {@const q = activeQuadMeta}
+              {@const list = activeQuadList}
+              {#if q}
+              <div class="quad-stage">
+                <Card>
+                  <div class="quad-head" style:background={q.soft}>
+                    <span class="quad-dot" style:background={q.color} aria-hidden="true"></span>
+                    <span class="quad-title" style:color={q.color}>{q.label}</span>
+                    <span class="quad-count">{list.length}</span>
+                  </div>
+                  {#if list.length === 0}
+                    <p class="quad-empty">{$t('app.quadEmpty')}</p>
+                  {:else}
+                    {#each list as item, i (item.id)}
+                      <div
+                        class="item"
+                        class:done={item.done}
+                        style:--row-delay={`${Math.min(i * 25, 150)}ms`}
+                      >
+                        <Check
+                          checked={item.done}
+                          priority={itemPriority(item)}
+                          disabled={pending.includes(item.id)}
+                          label={item.done ? $t('app.markUndoneTitle', { title: item.title }) : $t('app.markDoneTitle', { title: item.title })}
+                          onchange={(next) => toggle(item.id, next)}
+                        />
+                        <button
+                          type="button"
+                          class="label"
+                          onclick={() => void Panel.openPage(`/?item=${encodeURIComponent(item.id)}`)}
+                        >
+                          <span class="title">{item.title}</span>
+                          {#if item.subtask_total > 0}
+                            <span class="sub-ratio">{item.subtask_done}/{item.subtask_total}</span>
+                          {/if}
+                          {#if !item.done && item.reminder}
+                            <span class="reminder" aria-label={$t('app.reminderAria', { time: item.reminder })}>
+                              <svg viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M8 2a4 4 0 0 0-4 4v2.6L2.8 11h10.4L12 8.6V6a4 4 0 0 0-4-4Z" />
+                                <path d="M6.6 13a1.5 1.5 0 0 0 2.8 0" />
+                              </svg>
+                              <span>{item.reminder}</span>
+                            </span>
+                          {/if}
+                        </button>
+                        <div class="quad-moves" aria-label={$t('app.moveToQuad')}>
+                          {#each QUAD_META.filter((m) => m.num !== q.num) as target (target.num)}
+                            <button
+                              type="button"
+                              class="quad-move"
+                              disabled={pending.includes(item.id)}
+                              onclick={() => moveQuad(item.id, target.num)}
+                            >
+                              {target.code}
+                            </button>
+                          {/each}
+                        </div>
+                      </div>
+                    {/each}
+                  {/if}
+                </Card>
+              </div>
+              {/if}
+            {/key}
           </div>
         {/if}
       {/if}
@@ -1063,7 +1115,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    width: 100%;
+    width: 376px;
+    max-width: 100%;
     padding: 12px 13px 11px;
     color: var(--fg);
   }
@@ -1071,6 +1124,7 @@
   /* Toolbar */
   .topbar {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -1116,23 +1170,22 @@
   .icon:hover {
     background: var(--pill);
     color: var(--fg);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
   .icon:active {
     transform: scale(0.92);
   }
   .icon:focus-visible {
-    outline: none;
     background: var(--pill);
-    box-shadow:
-      0 0 0 2px var(--accent-line),
-      inset 0 0 0 1px var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .icon svg {
     width: 14.5px;
     height: 14.5px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.7;
+    stroke-width: 1.75;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
@@ -1149,6 +1202,7 @@
   /* Quiet 2-cell summary strip */
   .overview {
     display: flex;
+    flex-shrink: 0;
     flex-direction: column;
     gap: 8px;
   }
@@ -1323,6 +1377,7 @@
   /* Live positive habit timers */
   .timer-stack {
     display: flex;
+    flex-shrink: 0;
     flex-direction: column;
     gap: 5px;
   }
@@ -1385,6 +1440,7 @@
   /* Compact habit check-in strip */
   .habits-strip {
     display: flex;
+    flex-shrink: 0;
     flex-direction: column;
     gap: 5px;
   }
@@ -1430,7 +1486,7 @@
     gap: 6px;
     overflow-x: auto;
     scrollbar-width: none;
-    padding-bottom: 1px;
+    padding: 1px 0;
   }
   .habit-chips::-webkit-scrollbar {
     display: none;
@@ -1459,7 +1515,7 @@
     border-color: var(--line-strong);
   }
   .habit-chip.done {
-    border-color: transparent;
+    border-color: var(--accent-line);
     background: var(--accent-soft);
     color: var(--accent);
   }
@@ -1495,6 +1551,7 @@
   /* Compact countdown / anniversary strip */
   .days-strip {
     display: flex;
+    flex-shrink: 0;
     flex-direction: column;
     overflow: hidden;
     border-radius: 9px;
@@ -1590,6 +1647,7 @@
   .seg-tabs {
     position: relative;
     display: grid;
+    flex-shrink: 0;
     grid-template-columns: repeat(3, 1fr);
     padding: 2px;
     border: 1px solid var(--line);
@@ -1631,6 +1689,9 @@
   }
 
   .panel-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     animation: panel-enter 280ms var(--ease-out, ease) backwards;
   }
   @keyframes panel-enter {
@@ -1656,6 +1717,9 @@
   @media (prefers-reduced-motion: reduce) {
     .seg-thumb,
     .panel-stage,
+    .quad-stage,
+    .quad-tab-fill,
+    .quad-moves,
     .item,
     .ring-fill,
     .tile-meter-fill,
@@ -1668,18 +1732,119 @@
   .scroll {
     max-height: 270px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 2px;
     border-radius: var(--radius-surface);
+  }
+  .quad-switcher {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .quad-tab {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 7px 9px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background 180ms var(--ease-out),
+      border-color 180ms var(--ease-out),
+      transform 140ms var(--ease-out);
+  }
+  .quad-tab:hover:not(.active) {
+    border-color: var(--line-strong);
+  }
+  .quad-tab:active {
+    transform: scale(0.98);
+  }
+  .quad-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .quad-tab.active {
+    background: var(--quad-soft);
+    border-color: color-mix(in srgb, var(--quad-color) 45%, transparent);
+  }
+  .quad-tab-head {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .quad-tab-label {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .quad-tab.active .quad-tab-label {
+    color: var(--quad-color);
+  }
+  .quad-tab-count {
+    flex: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+  }
+  .quad-tab.active .quad-tab-count {
+    color: var(--quad-color);
+  }
+  .quad-tab-track {
+    width: 100%;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--surface-2);
+  }
+  .quad-tab-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--quad-color);
+    transition: width 260ms var(--ease-out);
+  }
+  .quad-stage {
+    flex-shrink: 0;
+    animation: quad-fade 180ms var(--ease-out) both;
+  }
+  @keyframes quad-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
   .matrix-scroll {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-height: 300px;
+    max-height: 230px;
   }
   .today-scroll {
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .today-scroll > :global(*),
+  .matrix-scroll > :global(*) {
+    flex-shrink: 0;
   }
   .all-done-bar {
     display: flex;
@@ -1771,6 +1936,21 @@
     display: flex;
     gap: 2px;
     flex: none;
+    padding: 3px 2px;
+    margin: -3px -2px;
+    opacity: 0;
+    max-width: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition:
+      opacity 160ms var(--ease-out),
+      max-width 180ms var(--ease-out);
+  }
+  .item:hover .quad-moves,
+  .item:focus-within .quad-moves {
+    opacity: 1;
+    max-width: 92px;
+    pointer-events: auto;
   }
   .quad-move {
     padding: 1px 4px;
@@ -1797,6 +1977,7 @@
   }
   .carry {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -1980,10 +2161,40 @@
     height: 10px;
     border-radius: 999px;
   }
+  .sk-matrix-view {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
   .sk-matrix {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sk-quad-tab {
+    display: flex;
+    flex-direction: column;
     gap: 8px;
+    padding: 8px 9px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .sk-quad-tab-head {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .sk-dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 999px;
+  }
+  .sk-bar {
+    width: 100%;
+    height: 3px;
+    border-radius: 999px;
   }
   .sk-quad {
     display: flex;
@@ -1997,8 +2208,9 @@
     border-bottom: 1px solid var(--line-2);
   }
   .sk-badge {
-    width: 20px;
-    height: 14px;
+    width: 16px;
+    height: 12px;
+    margin-left: auto;
     border-radius: 3px;
   }
   .sk-qtitle {
@@ -2010,6 +2222,7 @@
   /* Refined footer */
   footer {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
     gap: 8px;

@@ -37,7 +37,7 @@
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 60;
+    z-index: var(--z-toast);
     width: max-content;
     max-width: calc(100vw - 32px);
     pointer-events: none;
@@ -50,9 +50,9 @@
     border: 1px solid var(--line-strong);
     border-radius: 999px;
     background: color-mix(in srgb, var(--surface) 88%, transparent);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+    backdrop-filter: var(--glass-popover);
+    -webkit-backdrop-filter: var(--glass-popover);
+    box-shadow: var(--shadow-popover);
     color: var(--fg);
     font-size: var(--size-meta);
     font-weight: 500;

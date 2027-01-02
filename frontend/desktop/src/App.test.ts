@@ -322,4 +322,55 @@ describe('retained tray panel', () => {
     await user.click(screen.getByRole('button', { name: '喝水' }));
     expect(quickCheckinHabit).toHaveBeenCalledWith('h-water', 's-cup', 1);
   });
+
+  it('defaults matrix tab to Q1 and switches focused quadrant card via 2x2 switcher', async () => {
+    const mk = (id: string, title: string, important: boolean, urgent: boolean) => ({
+      id,
+      title,
+      done: false,
+      pinned: false,
+      carried: false,
+      time: '',
+      reminder: '',
+      priority: 0,
+      important,
+      urgent,
+      inbox: true,
+      subtask_done: 0,
+      subtask_total: 0,
+    });
+    matrix.mockResolvedValueOnce({
+      q1: [mk('m1', '紧急发布', true, true)],
+      q2: [mk('m2', '年度规划', true, false)],
+      q3: [mk('m3', '回复杂事', false, true)],
+      q4: [],
+    });
+    const user = userEvent.setup();
+    render(App);
+    await screen.findByText('今天还没有事项');
+
+    await user.click(screen.getByRole('tab', { name: '四象限' }));
+    expect(await screen.findByText('紧急发布')).toBeTruthy();
+    expect(screen.queryByText('年度规划')).toBeNull();
+    expect(screen.queryByText('回复杂事')).toBeNull();
+
+    const q1Btn = screen.getByRole('button', { name: /^重要且紧急/ });
+    const q2Btn = screen.getByRole('button', { name: /^重要不紧急/ });
+    const q3Btn = screen.getByRole('button', { name: /^紧急不重要/ });
+    const q4Btn = screen.getByRole('button', { name: /^不重要不紧急/ });
+    expect(q1Btn.getAttribute('aria-pressed')).toBe('true');
+    expect(q2Btn.getAttribute('aria-pressed')).toBe('false');
+
+    await user.click(q2Btn);
+    expect(q2Btn.getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByText('年度规划')).toBeTruthy();
+    expect(screen.queryByText('紧急发布')).toBeNull();
+
+    await user.click(q3Btn);
+    expect(await screen.findByText('回复杂事')).toBeTruthy();
+    expect(screen.queryByText('年度规划')).toBeNull();
+
+    await user.click(q4Btn);
+    expect(await screen.findByText('暂无事项')).toBeTruthy();
+  });
 });

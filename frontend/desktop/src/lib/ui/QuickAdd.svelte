@@ -122,6 +122,7 @@
 <style>
   .quick {
     display: flex;
+    flex-shrink: 0;
     flex-direction: column;
     gap: 6px;
     /* The field sits in the same content column as the rows above it, so its
@@ -141,9 +142,13 @@
     color: var(--fg);
     font: inherit;
     font-size: 12.5px;
+    -webkit-user-select: text;
+    user-select: text;
+    caret-color: var(--accent);
     transition:
       border-color 220ms var(--ease-out),
-      background 220ms var(--ease-out);
+      background 220ms var(--ease-out),
+      box-shadow 220ms var(--ease-out);
   }
   input::placeholder {
     color: var(--faint);

@@ -66,10 +66,18 @@ a[href] {
   cursor: pointer;
 }
 
+::selection {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
 input:not([type='range']):not([type='checkbox']):not([type='radio']),
 textarea,
 [contenteditable='true'] {
   cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  caret-color: var(--accent);
 }
 
 :disabled {
@@ -135,7 +143,8 @@ code,
   font-size: 12.5px;
   transition:
     border-color var(--dur-fast) var(--ease-out),
-    background var(--dur-fast) var(--ease-out);
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 .stack input::placeholder {
   color: var(--faint);
@@ -173,9 +182,9 @@ code,
   border-color: var(--line-strong);
 }
 .btn:focus-visible {
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .btn:disabled {
   opacity: 0.5;

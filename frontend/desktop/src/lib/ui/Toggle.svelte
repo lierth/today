@@ -38,8 +38,8 @@
       box-shadow 180ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
   }
   .toggle:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .toggle.on {
     background: var(--fg);

@@ -416,15 +416,15 @@
   /* macOS frosted popover shell */
   .csel-menu {
     position: fixed;
-    z-index: 200;
+    z-index: var(--z-context);
     display: flex;
     flex-direction: column;
     overflow: hidden;
     border-radius: var(--radius-floating);
     border: 1px solid var(--line);
     background: color-mix(in srgb, var(--popover-bg) 92%, transparent);
-    backdrop-filter: var(--popover-blur) saturate(160%);
-    -webkit-backdrop-filter: var(--popover-blur) saturate(160%);
+    backdrop-filter: var(--glass-popover);
+    -webkit-backdrop-filter: var(--glass-popover);
     box-shadow: var(--shadow-popover);
     transform-origin: top center;
     animation: csel-in 220ms var(--ease-out) both;
@@ -524,6 +524,9 @@
     font: inherit;
     font-size: 12.5px !important;
     outline: none !important;
+    -webkit-user-select: text;
+    user-select: text;
+    caret-color: var(--accent);
   }
   .csel-search-input::placeholder {
     color: var(--faint);
