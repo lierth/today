@@ -65,10 +65,15 @@ describe('PlanPage', () => {
     expect(await screen.findByText('元旦节')).toBeTruthy();
     expect(container.querySelector('select')).toBeNull();
     expect(container.querySelector('input[type="date"]')).toBeNull();
+    const initialStage = container.querySelector('.panel-stage');
+    expect(initialStage).not.toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: '日历' }));
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+    const calendarStage = container.querySelector('.panel-stage');
+    expect(calendarStage).not.toBeNull();
+    expect(calendarStage).not.toBe(initialStage);
 
     fireEvent.click(screen.getByRole('tab', { name: '即将到来' }));
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);

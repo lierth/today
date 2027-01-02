@@ -824,6 +824,7 @@ export function SubscriptionsPage({
         )}
       </div>
 
+      <div key={tab} className="panel-stage min-w-0">
       {subsQuery.isPending && !subsQuery.data ? (
         <TaskListSkeleton rows={4} />
       ) : subsQuery.error && !subsQuery.data ? (
@@ -994,6 +995,7 @@ export function SubscriptionsPage({
           })}
         </div>
       )}
+      </div>
 
       <ResponsiveModal
         open={editorOpen}

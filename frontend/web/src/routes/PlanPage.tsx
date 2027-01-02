@@ -93,30 +93,32 @@ export function PlanPage({ defaultView }: { defaultView?: PlanView } = {}) {
         }
       />
 
-      {view === 'timeline' ? (
-        <GlobalTimeline
-          todayKey={todayKey}
-          onOpenTask={(itemId) => openItem(itemId)}
-          onOpenDate={(date) => {
-            setViewState('calendar');
-            try {
-              window.sessionStorage.setItem(PLAN_VIEW_STORAGE_KEY, 'calendar');
-            } catch {
-              // Ignore storage access errors.
-            }
-            setSearchParams({ view: 'calendar', date }, { replace: true });
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }}
-          onOpenDays={() => navigate('/days')}
-          onOpenSubscriptions={() => navigate('/days?tab=subscriptions')}
-        />
-      ) : view === 'calendar' ? (
-        <CalendarPage embedded initialDate={queryDate} />
-      ) : view === 'upcoming' ? (
-        <UpcomingPage embedded />
-      ) : (
-        <MatrixPage embedded />
-      )}
+      <div key={view} className="panel-stage min-w-0">
+        {view === 'timeline' ? (
+          <GlobalTimeline
+            todayKey={todayKey}
+            onOpenTask={(itemId) => openItem(itemId)}
+            onOpenDate={(date) => {
+              setViewState('calendar');
+              try {
+                window.sessionStorage.setItem(PLAN_VIEW_STORAGE_KEY, 'calendar');
+              } catch {
+                // Ignore storage access errors.
+              }
+              setSearchParams({ view: 'calendar', date }, { replace: true });
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+            onOpenDays={() => navigate('/days')}
+            onOpenSubscriptions={() => navigate('/days?tab=subscriptions')}
+          />
+        ) : view === 'calendar' ? (
+          <CalendarPage embedded initialDate={queryDate} />
+        ) : view === 'upcoming' ? (
+          <UpcomingPage embedded />
+        ) : (
+          <MatrixPage embedded />
+        )}
+      </div>
     </div>
   );
 }

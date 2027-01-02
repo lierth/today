@@ -816,6 +816,7 @@ export function HabitsPage({ initialTab }: { initialTab?: HabitsTab } = {}) {
         </div>
       )}
 
+      <div key={tab} className="panel-stage flex min-w-0 flex-col gap-3.5">
       {tab === 'projects' ? (
         <>
           {/* Compact 7-day habit progress ring strip */}
@@ -1339,6 +1340,7 @@ export function HabitsPage({ initialTab }: { initialTab?: HabitsTab } = {}) {
           )}
         </div>
       )}
+      </div>
 
       <HabitCheckinSheet
         habit={checkinHabit}

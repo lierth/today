@@ -231,7 +231,7 @@ export default function HistoryPage({ embedded = false }: { embedded?: boolean }
       )}
 
       {tab === 'overview' ? (
-        <div className="space-y-4">
+        <div key="overview" className="panel-stage space-y-4">
           {/* Summary strip + range controls */}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] font-medium text-[var(--muted)] tabular-nums">
@@ -435,7 +435,7 @@ export default function HistoryPage({ embedded = false }: { embedded?: boolean }
           ) : null}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div key="records" className="panel-stage space-y-4">
           {data ? (
             <Panel className="overflow-hidden">
               <dl className="grid grid-cols-3 divide-x text-center">

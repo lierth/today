@@ -1076,7 +1076,7 @@ export default function SettingsPage() {
         </header>
       )}
 
-      <div key={currentSection ?? 'index'} className="space-y-6">
+      <div key={currentSection ?? 'index'} className="panel-stage space-y-6">
         {settingsQuery.isPending && !settingsQuery.data ? (
           <div className="space-y-4">
             <SettingsSectionSkeleton rows={4} />

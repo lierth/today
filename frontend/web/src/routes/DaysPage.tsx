@@ -654,6 +654,7 @@ export function DaysPage({ initialTab }: { initialTab?: DaysViewTab } = {}) {
         }
       />
 
+      <div key={tab} className="panel-stage min-w-0">
       {tab === 'subscriptions' ? (
         <SubscriptionsPage embedded createSignal={subCreateSignal} />
       ) : daysQuery.isPending && !daysQuery.data ? (
@@ -814,6 +815,7 @@ export function DaysPage({ initialTab }: { initialTab?: DaysViewTab } = {}) {
             ))}
         </div>
       )}
+      </div>
 
       <ResponsiveModal
         open={editorOpen}

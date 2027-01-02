@@ -781,13 +781,11 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    @media (width >= 48rem) {
-      .route-stage {
-        animation: route-enter 220ms var(--ease-out) backwards;
-      }
+    .route-stage {
+      animation: route-enter 300ms var(--ease-out) backwards;
     }
     .panel-stage {
-      animation: view-fade 140ms var(--ease-out) backwards;
+      animation: panel-enter 280ms var(--ease-out) backwards;
     }
     .tick-pop {
       animation: tick-pop 180ms var(--ease-out);
@@ -921,8 +919,18 @@
 }
 @keyframes route-enter {
   from {
-    opacity: 0.01;
-    transform: translate3d(0, 6px, 0);
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes panel-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
@@ -931,10 +939,12 @@
 }
 @keyframes view-fade {
   from {
-    opacity: 0.92;
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 @keyframes check-badge-pop {
